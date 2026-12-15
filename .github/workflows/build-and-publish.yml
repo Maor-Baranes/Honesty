@@ -14,6 +14,10 @@ on:
       - '.github/workflows/build-and-publish.yml'
   workflow_dispatch:
 
+concurrency:
+  group: honesty-pages-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   pages: write
