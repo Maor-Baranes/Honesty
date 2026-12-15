@@ -1414,7 +1414,7 @@
       firstConv: d.firstConv || {}, genConv: d.genConv || {},
       talkT: d.talkT || [], knowT: d.knowT || [], green: d.green || [],
       red: d.red || [], mine: d.mine || [], flaws: d.flaws || [],
-      preferences: p.preferences || {}
+      preferences: p.preferences || {}, details: d
     }, d);
   }
 
@@ -1518,7 +1518,9 @@
   async function apiHandleClick(action, id) {
     apiError = '';
     try {
-      if (action === 'auth') {
+      if (action === 'real-login') {
+        apiAuthTab = 'register'; apiMode = true; apiError = ''; render();
+      } else if (action === 'auth') {
         apiBase = ($('#apiBase')?.value || apiBase).trim().replace(/\\/$/, '');
         localStorage.setItem(API_BASE_KEY, apiBase);
         const email = $('#apiEmail')?.value || '';
@@ -1672,6 +1674,7 @@
           </div>
 
           <button type="button" class="speedrun-btn" data-a="speedrun">⚡ Test Mode: Speedrun</button>
+      <button type="button" class="ghost" data-api="real-login">Use a real account (connect to server)</button>
         `}
       `;
       return;
