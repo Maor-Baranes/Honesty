@@ -1,0 +1,86 @@
+from datetime import datetime, timezone
+from werkzeug.security import generate_password_hash, check_password_hash
+
+from . import db
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+class User(db.Model):
+    __tablename__ = "users"
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(254), unique=True, nullable=False, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    profile = db.relationship("Profile", back_populates="user", uselist=False,
+                              cascade="all, delete-orphan")
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        return check_password_hash(self.password_hash, password)
+
+
+class Profile(db.Model):
+    __tablename__ = "profiles"
+
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                        primary_key=True)
+    name = db.Column(db.String(60), nullable=False, default="")
+    age = db.Column(db.Integer, nullable=False, default=18)
+    bio = db.Column(db.String(1000), nullable=False, default="")
+    city = db.Column(db.String(100), nullable=False, default="")
+    country = db.Column(db.String(100), nullable=False, default="")
+    photo_urls = db.Column(db.JSON, nullable=False, default=list)
+    preferences = db.Column(db.JSON, nullable=False, default=dict)
+    details = db.Column(db.JSON, nullable=False, default=dict)
+    is_visible = db.Column(db.Boolean, nullable=False, default=True)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow,
+                           onupdate=utcnow)
+    user = db.relationship("User", back_populates="profile")
+
+
+class Swipe(db.Model):
+    __tablename__ = "swipes"
+    __table_args__ = (db.UniqueConstraint("from_user_id", "to_user_id",
+                                          name="uq_swipe_direction"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    from_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                             nullable=False, index=True)
+    to_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                           nullable=False, index=True)
+    action = db.Column(db.String(8), nullable=False)  # like | pass
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Match(db.Model):
+    __tablename__ = "matches"
+    __table_args__ = (db.UniqueConstraint("user_low_id", "user_high_id",
+                                          name="uq_match_pair"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_low_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                            nullable=False, index=True)
+    user_high_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                             nullable=False, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    last_message_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    ended_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    ended_reason = db.Column(db.String(30), nullable=True)
+
+
+class Message(db.Model):
+    __tablename__ = "messages"
+
+    id = db.Column(db.Integer, primary_key=True)
+    match_id = db.Column(db.Integer, db.ForeignKey("matches.id", ondelete="CASCADE"),
+                         nullable=False, index=True)
+    sender_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                          nullable=False, index=True)
+    body = db.Column(db.String(2000), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
