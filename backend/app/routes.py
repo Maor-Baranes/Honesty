@@ -43,10 +43,12 @@ def interest_load(user_id):
             reciprocal.to_user_id == incoming.from_user_id,
             reciprocal.action == "like",
         ).exists(),
-        ~db.session.query(pair_match.id).filter(
-            pair_match.user_low_id == min(user_id, incoming.from_user_id),
-            pair_match.user_high_id == max(user_id, incoming.from_user_id),
-        ).exists(),
+        ~db.session.query(pair_match.id).filter(or_(
+            and_(pair_match.user_low_id == user_id,
+                 pair_match.user_high_id == incoming.from_user_id),
+            and_(pair_match.user_low_id == incoming.from_user_id,
+                 pair_match.user_high_id == user_id),
+        )).exists(),
     ).scalar() or 0
     return active_matches + pending
 
