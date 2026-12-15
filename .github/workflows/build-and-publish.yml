@@ -3,16 +3,21 @@ name: Publish Honesty tester builds
 on:
   push:
     branches: [main, master]
+    paths:
+      - 'index.html'
+      - 'Honesty.html'
+      - 'manifest.webmanifest'
+      - 'sw.js'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - 'scripts/**'
+      - '.github/workflows/build-and-publish.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
   pages: write
   id-token: write
-
-concurrency:
-  group: honesty-publish
-  cancel-in-progress: true
 
 jobs:
   pages:
