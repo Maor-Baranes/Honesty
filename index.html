@@ -951,7 +951,7 @@
 
   // Selectors & Core Rules
   const now = () => Date.now() + (state.timeOffset || 0);
-  const allUsers = () => Object.assign({}, DEMO_USERS, state.U);
+  const allUsers = () => apiMode ? Object.assign({}, state.U) : Object.assign({}, DEMO_USERS, state.U);
   const me = () => state.U[state.uid] || null;
   const pairId = (a, b) => [a, b].sort().join('__');
 
@@ -1377,19 +1377,17 @@
   }
 
 
-  // Real-account mode: the existing local demo remains completely separate.
+  // Real-account mode uses the original Honesty interface; only its data/actions come from the API.
   const API_BASE_KEY = 'honesty_api_base_v1';
   const API_TOKEN_KEY = 'honesty_api_token_v1';
   let apiBase = localStorage.getItem(API_BASE_KEY) || 'http://127.0.0.1:5001/api';
   let apiToken = localStorage.getItem(API_TOKEN_KEY) || '';
   let apiMode = false;
   let apiLoading = false;
-  let apiAuthTab = 'register';
   let apiProfile = null;
   let apiCandidates = [];
   let apiMatches = [];
-  let apiMessages = [];
-  let apiActiveMatch = null;
+  let apiIncomingLikes = [];
   let apiError = '';
 
   async function apiRequest(path, options = {}) {
@@ -1406,8 +1404,10 @@
     return Object.assign({
       id: String(p.id), name: p.name || 'Member', age: p.age || 18,
       about: p.bio || '', city: p.city || '', country: p.country || '',
-      photos: (p.photo_urls || []).filter(x => /^https?:\/\//i.test(x)),
-      sex: d.sex || '', demo: false, verified: false, vis: true,
+      photos: p.photo_urls || [], sex: d.sex || '', demo: false,
+      verified: Boolean(d.verifyConfirmed), verifyConfirmed: Boolean(d.verifyConfirmed),
+      verifyMethod: d.verifyMethod || 'Skip for now (Unverified badge)',
+      vis: p.is_visible !== false, banned: false, met: 0, bad: 0,
       reason: d.reason || 'Long-term Romance', religion: d.religion || 'Secular',
       diet: d.diet || 'Omnivore', curJob: d.curJob || '', dreamJob: d.dreamJob || '',
       passion: d.passion || '', when: d.when || 'After a few conversations',
@@ -1415,19 +1415,75 @@
       talkT: d.talkT || [], knowT: d.knowT || [], green: d.green || [],
       red: d.red || [], mine: d.mine || [], flaws: d.flaws || [],
       preferences: p.preferences || {}, details: d
-    }, d);
+    }, d, {id:String(p.id), photos:p.photo_urls || [], about:p.bio || '', city:p.city || '', vis:p.is_visible !== false, demo:false});
   }
 
   async function apiRefreshProfile() {
     const data = await apiRequest('/me');
     apiProfile = apiProfileToView(data.profile || {});
     apiProfile.incoming_interests = data.incoming_interests || 0;
+    apiProfile.email = data.email || '';
+  }
+
+  async function apiLoadDiscover() {
+    const data = await apiRequest('/discover');
+    apiCandidates = data.profiles || [];
+  }
+
+  async function apiLoadMatches() {
+    const data = await apiRequest('/matches');
+    apiMatches = data.matches || [];
+  }
+
+  async function apiLoadIncomingLikes() {
+    const data = await apiRequest('/likes/incoming');
+    apiIncomingLikes = data.likes || [];
+  }
+
+  function apiSyncState() {
+    if (!apiProfile) return;
+    state.uid = String(apiProfile.id);
+    state.step = apiProfile.sex ? 'app' : 'profile';
+    state.U = {};
+    state.U[state.uid] = apiProfile;
+    apiCandidates.forEach(p => { const u = apiProfileToView(p); state.U[u.id] = u; });
+    apiIncomingLikes.forEach(item => {
+      const u = apiProfileToView(item.profile);
+      state.U[u.id] = u;
+    });
+    state.SW = {};
+    apiIncomingLikes.forEach(item => {
+      const otherId = String(item.profile.id);
+      state.SW[otherId + '_' + state.uid] = {from:otherId,to:state.uid,like:true,t:Date.parse(item.created_at)||now()};
+    });
+    state.M = {};
+    state.MSGS = {};
+    apiMatches.forEach(m => {
+      const otherId = String(m.other.id);
+      const key = pairId(state.uid, otherId);
+      const last = Date.parse(m.last_message_at) || now();
+      state.M[key] = {id:key,apiId:m.id,a:state.uid,b:otherId,created:Date.parse(m.created_at)||last,last,turn:null,end:null};
+    });
+    if (apiActiveMatchId) {
+      const found = apiMatches.find(m => String(m.id) === String(apiActiveMatchId));
+      if (found) activeChatId = pairId(state.uid, String(found.other.id));
+    }
+    D = apiProfile.sex ? copyProfileToDraft(apiProfile) : Object.assign(emptyDraft(), apiProfile);
+  }
+
+  let apiActiveMatchId = null;
+
+  async function apiRefreshAll() {
+    await apiRefreshProfile();
+    await Promise.all([apiLoadDiscover(), apiLoadMatches(), apiLoadIncomingLikes()]);
+    apiSyncState();
   }
 
   function apiLogout() {
-    apiToken = ''; apiProfile = null; apiCandidates = []; apiMatches = [];
-    apiMessages = []; apiActiveMatch = null; apiMode = false;
+    apiToken = ''; apiProfile = null; apiCandidates = []; apiMatches = []; apiIncomingLikes = [];
+    apiMode = false; apiActiveMatchId = null; activeChatId = null;
     localStorage.removeItem(API_TOKEN_KEY);
+    state.step = 'phone';
     render();
   }
 
@@ -1438,184 +1494,133 @@
       app.innerHTML = '<h1>Honesty</h1><div class="tagline">Fixing the dating world.</div><div class="spinner"></div><p style="text-align:center"><small>Connecting to your account…</small></p>';
       return;
     }
-    if (!apiToken) {
-      app.innerHTML = `
-        <h1>Honesty</h1><div class="tagline">Fixing the dating world.</div>
-        <div class="panel">
-          <h2>${apiAuthTab === 'register' ? 'Create account' : 'Welcome back'}</h2>
-          <label><small>Backend address</small><input id="apiBase" value="${esc(apiBase)}" placeholder="http://127.0.0.1:5001/api"></label>
-          ${apiAuthTab === 'register' ? '<input id="apiName" autocomplete="name" placeholder="First name">' : ''}
-          <input id="apiEmail" type="email" autocomplete="email" placeholder="Email address">
-          <input id="apiPassword" type="password" autocomplete="${apiAuthTab === 'register' ? 'new-password' : 'current-password'}" placeholder="Password (at least 10 characters)">
-          ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
-          <button class="go" data-api="auth">${apiAuthTab === 'register' ? 'Create account' : 'Log in'}</button>
-          <button class="ghost" data-api="toggle-auth">${apiAuthTab === 'register' ? 'Already have an account? Log in' : 'New to Honesty? Create account'}</button>
-        </div>
-        <button class="speedrun-btn" data-api="demo">Continue with local demo</button>
-        <p><small>Real accounts connect to your PC's Flask server. Demo mode remains local and separate.</small></p>
-      `;
-      return;
-    }
-    const needsProfile = !apiProfile || !apiProfile.sex;
-    if (needsProfile) {
-      const p = apiProfile || {};
-      const d = p.details || {};
-      app.innerHTML = `
-        <div class="app-bar"><span class="mini-logo">HONESTY</span><button class="rules-pill" data-api="logout">Log out</button></div>
-        <h2>Complete your profile</h2>
-        <div class="panel">
-          <input id="realName" placeholder="First name" value="${esc(p.name === 'New member' ? '' : p.name || '')}">
-          <input id="realAge" type="number" min="18" max="99" placeholder="Age (18+)" value="${esc(p.age || '')}">
-          <select id="realSex"><option value="">I am…</option><option value="f" ${d.sex === 'f' ? 'selected' : ''}>Female</option><option value="m" ${d.sex === 'm' ? 'selected' : ''}>Male</option></select>
-          <input id="realCity" placeholder="City" value="${esc(p.city || '')}">
-          <textarea id="realBio" maxlength="1000" placeholder="Write honestly about yourself…">${esc(p.about || '')}</textarea>
-          <input id="realPhoto" type="url" placeholder="Profile photo URL (optional)" value="${esc((p.photos || [])[0] || '')}">
-          ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
-          <button class="go" data-api="save-profile">Save profile</button>
-        </div>
-      `;
-      return;
-    }
-    if (apiActiveMatch) {
-      const other = apiActiveMatch.other || {};
-      app.innerHTML = `
-        <div class="top"><button data-api="back-matches">←</button><div><b>${esc(other.name || 'Match')}</b><br><small>48-hour reply window</small></div><span style="flex:1"></span><button data-api="end-match">⋯</button></div>
-        <div id="log">${apiMessages.map(m => '<div class="msg ' + (Number(m.sender_id) === Number(apiProfile.id) ? 'mine' : '') + '">' + esc(m.body) + '</div>').join('') || '<p style="text-align:center"><small>Say hello.</small></p>'}</div>
-        <div class="chat-composer"><div class="chat-composer-inner"><input id="apiMessage" placeholder="Write a message…" autocomplete="off"><button class="arrow-btn" data-api="send-message">➜</button></div></div>
-        ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
-      `;
-      return;
-    }
     app.innerHTML = `
-      <div class="app-bar"><span class="mini-logo">HONESTY</span><button class="rules-pill" data-api="logout">Log out</button></div>
-      <nav><button class="${apiTab === 'discover' ? 'on' : ''}" data-api="discover-tab">Discover</button><button class="${apiTab === 'matches' ? 'on' : ''}" data-api="matches-tab">Matches (${apiMatches.length})</button><button class="${apiTab === 'profile' ? 'on' : ''}" data-api="profile-tab">Profile</button></nav>
-      ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
-      ${apiTab === 'discover' ? (apiCandidates.length ? apiCandidates.map(p => {
-        const img = (p.photo_urls || []).find(x => /^https?:\/\//i.test(x));
-        return '<div class="card"><img src="' + esc(img || '') + '" alt=""><section><h2>' + esc(p.name) + ', ' + esc(p.age) + '</h2><p>' + esc(p.bio || '') + '</p><small>' + esc(p.city || '') + '</small><div class="round"><button data-api="pass" data-id="' + p.id + '">✕</button><button class="y" data-api="like" data-id="' + p.id + '">♥</button></div></section></div>';
-      }).join('') : '<div class="panel"><p>No profiles available right now.</p><button class="go" data-api="refresh-discover">Refresh</button></div>') : ''}
-      ${apiTab === 'matches' ? (apiMatches.length ? apiMatches.map(m => '<button class="li" data-api="open-match" data-id="' + m.id + '"><span><b>' + esc(m.other?.name || 'Match') + '</b><br><small>Open conversation</small></span></button>').join('') : '<div class="panel">No matches yet.</div>') : ''}
-      ${apiTab === 'profile' ? '<div class="panel"><h2>' + esc(apiProfile.name) + ', ' + esc(apiProfile.age) + '</h2><p>' + esc(apiProfile.about || '') + '</p><small>' + esc(apiProfile.city || '') + '</small><p>Incoming interests: ' + (apiProfile.incoming_interests || 0) + '/5</p><button class="ghost" data-api="edit-profile">Edit profile</button></div>' : ''}
+      <h1>Honesty</h1><div class="tagline">Fixing the dating world.</div>
+      <div class="panel">
+        <h2>Continue with email</h2>
+        <label><small>Backend address</small><input id="apiBase" value="${esc(apiBase)}" placeholder="http://127.0.0.1:5001/api"></label>
+        <input id="apiName" autocomplete="name" placeholder="First name (for a new account)">
+        <input id="apiEmail" type="email" autocomplete="email" placeholder="Email address">
+        ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
+        <button class="go" data-api="auth">Continue</button>
+        <small>Testing mode: email only, no password or email verification. Anyone who knows an account email can access it. Do not use a personal or sensitive email yet.</small>
+      </div>
+      <button class="speedrun-btn" data-api="demo">Continue with local demo</button>
     `;
   }
 
-  let apiTab = 'discover';
-  async function apiLoadDiscover() {
-    const data = await apiRequest('/discover');
-    apiCandidates = (data.profiles || []).filter(p => !apiProfile?.sex || !p.details?.sex || p.details.sex !== apiProfile.sex);
-  }
-  async function apiLoadMatches() {
-    const data = await apiRequest('/matches');
-    apiMatches = data.matches || [];
-  }
-  async function apiOpenMatch(id) {
-    apiActiveMatch = apiMatches.find(m => String(m.id) === String(id));
-    if (!apiActiveMatch) return;
-    const data = await apiRequest('/matches/' + id + '/messages');
-    apiMessages = data.messages || [];
+  async function apiLoginOrCreate() {
+    apiBase = ($('#apiBase')?.value || apiBase).trim().replace(/\/$/, '');
+    localStorage.setItem(API_BASE_KEY, apiBase);
+    const email = ($('#apiEmail')?.value || '').trim();
+    if (!email) throw new Error('Enter your email address.');
+    const data = await apiRequest('/auth/email', {method:'POST',body:JSON.stringify({email,name:($('#apiName')?.value||'').trim()})});
+    apiToken = data.access_token;
+    localStorage.setItem(API_TOKEN_KEY, apiToken);
+    apiMode = true;
+    await apiRefreshAll();
+    activeTab = 'find';
+    activeChatId = null;
+    apiError = '';
     render();
   }
+
+  async function apiSaveDraft() {
+    const bioErr = validateBio(D.about);
+    if (bioErr) throw new Error(bioErr);
+    if (!D.name.trim() || !(Number(D.age) >= 18) || !D.sex) throw new Error('Enter your name, age (18+), and sex.');
+    const details = {};
+    PROFILE_FIELDS.forEach(k => { details[k] = D[k] === undefined ? null : D[k]; });
+    details.sex = D.sex;
+    const payload = {
+      name:D.name.trim(), age:Number(D.age), city:String(D.city||'').trim(),
+      bio:String(D.about||'').trim(), photo_urls:(D.photos||[]).slice(0,2),
+      details, preferences:state.searchPrefs, is_visible:state.U[state.uid]?.vis !== false
+    };
+    const result = await apiRequest('/me/profile',{method:'PUT',body:JSON.stringify(payload)});
+    apiProfile = apiProfileToView(result.profile);
+    await apiRefreshAll();
+    state.step = 'app';
+    toast('Profile & preferences saved.');
+    render();
+  }
+
+  async function apiOpenMatchByKey(key) {
+    const m = state.M[key];
+    if (!m) return;
+    apiActiveMatchId = m.apiId;
+    const data = await apiRequest('/matches/' + m.apiId + '/messages');
+    state.MSGS[key] = (data.messages || []).map(x => ({from:String(x.sender_id),t:Date.parse(x.created_at)||now(),text:x.body}));
+    activeTab = 'matches';
+    activeChatId = key;
+    render();
+  }
+
+  async function apiSyncAfterAction() {
+    await apiRefreshAll();
+    render();
+  }
+
+  async function apiPerformSwipe(liked, explicitId) {
+    const cardEl = $('#card');
+    const targetId = explicitId || (cardEl && cardEl.dataset.id);
+    if (!targetId) return;
+    await apiRequest('/interactions',{method:'POST',body:JSON.stringify({target_id:Number(targetId),action:liked?'like':'pass'})});
+    photoIndex = 0;
+    await apiSyncAfterAction();
+  }
+
+  async function apiSendMessage() {
+    const key = activeChatId, match = state.M[key], input = $('#chatInput');
+    const body = input ? input.value.trim() : '';
+    if (!body || !match) return;
+    await apiRequest('/matches/' + match.apiId + '/messages',{method:'POST',body:JSON.stringify({body})});
+    const data = await apiRequest('/matches/' + match.apiId + '/messages');
+    state.MSGS[key] = (data.messages || []).map(x => ({from:String(x.sender_id),t:Date.parse(x.created_at)||now(),text:x.body}));
+    await apiLoadMatches(); apiSyncState();
+    activeChatId = key;
+    render();
+  }
+
   async function apiHandleClick(action, id) {
     apiError = '';
     try {
       if (action === 'real-login') {
-        apiAuthTab = 'register'; apiMode = true; apiError = ''; render();
+        apiMode = true; apiLoading = false; apiError = ''; renderApiApp();
       } else if (action === 'auth') {
-        apiBase = ($('#apiBase')?.value || apiBase).trim().replace(/\/$/, '');
-        localStorage.setItem(API_BASE_KEY, apiBase);
-        const email = $('#apiEmail')?.value || '';
-        const password = $('#apiPassword')?.value || '';
-        const payload = {email, password};
-        let data;
-        if (apiAuthTab === 'register') {
-          payload.name = $('#apiName')?.value || '';
-          data = await apiRequest('/auth/register', {method:'POST', body:JSON.stringify(payload)});
-        } else {
-          data = await apiRequest('/auth/login', {method:'POST', body:JSON.stringify(payload)});
-        }
-        apiToken = data.access_token;
-        localStorage.setItem(API_TOKEN_KEY, apiToken);
-        await apiRefreshProfile();
-        apiTab = 'discover';
-        render();
-      } else if (action === 'toggle-auth') {
-        apiAuthTab = apiAuthTab === 'register' ? 'login' : 'register'; apiError = ''; render();
+        await apiLoginOrCreate();
       } else if (action === 'demo') {
         apiMode = false; state.step = 'phone'; render();
       } else if (action === 'logout') {
         apiLogout();
-      } else if (action === 'save-profile') {
-        const age = Number($('#realAge')?.value);
-        const name = ($('#realName')?.value || '').trim();
-        const sex = $('#realSex')?.value || '';
-        if (!name || !Number.isInteger(age) || age < 18 || !sex) throw new Error('Enter your name, age (18+), and sex.');
-        const photo = ($('#realPhoto')?.value || '').trim();
-        const details = Object.assign({}, apiProfile?.details || {}, {sex});
-        const payload = {name, age, city:($('#realCity')?.value || '').trim(), bio:($('#realBio')?.value || '').trim(), photo_urls:photo ? [photo] : [], details};
-        const data = await apiRequest('/me/profile', {method:'PUT', body:JSON.stringify(payload)});
-        apiProfile = apiProfileToView(data.profile);
-        await apiRefreshProfile();
-        await apiLoadDiscover();
-        render();
-      } else if (action === 'discover-tab' || action === 'refresh-discover') {
-        apiTab = 'discover'; await apiLoadDiscover(); render();
-      } else if (action === 'matches-tab') {
-        apiTab = 'matches'; await apiLoadMatches(); render();
-      } else if (action === 'profile-tab') {
-        apiTab = 'profile'; await apiRefreshProfile(); render();
-      } else if (action === 'like' || action === 'pass') {
-        await apiRequest('/interactions', {method:'POST', body:JSON.stringify({target_id:Number(id), action})});
-        await apiLoadDiscover(); await apiRefreshProfile(); await apiLoadMatches(); render();
-      } else if (action === 'open-match') {
-        await apiOpenMatch(id);
-      } else if (action === 'back-matches') {
-        apiActiveMatch = null; apiMessages = []; apiTab = 'matches'; await apiLoadMatches(); render();
-      } else if (action === 'send-message') {
-        const input = $('#apiMessage'); const body = (input?.value || '').trim();
-        if (!body) return;
-        await apiRequest('/matches/' + apiActiveMatch.id + '/messages', {method:'POST', body:JSON.stringify({body})});
-        const data = await apiRequest('/matches/' + apiActiveMatch.id + '/messages');
-        apiMessages = data.messages || []; render();
-      } else if (action === 'end-match') {
-        if (confirm('Unmatch this person?')) {
-          await apiRequest('/matches/' + apiActiveMatch.id + '/end', {method:'POST', body:'{}'});
-          apiActiveMatch = null; apiMessages = []; await apiLoadMatches(); apiTab = 'matches'; render();
-        }
-      } else if (action === 'edit-profile') {
-        apiProfile.sex = apiProfile.sex || ''; 
-        const d = apiProfile.details || {};
-        $('#app').innerHTML = `
-          <div class="app-bar"><button data-api="profile-tab">← Back</button><span class="mini-logo">HONESTY</span></div>
-          <div class="panel"><input id="realName" value="${esc(apiProfile.name)}" placeholder="First name"><input id="realAge" type="number" min="18" max="99" value="${esc(apiProfile.age)}"><select id="realSex"><option value="f" ${d.sex==='f'?'selected':''}>Female</option><option value="m" ${d.sex==='m'?'selected':''}>Male</option></select><input id="realCity" value="${esc(apiProfile.city)}" placeholder="City"><textarea id="realBio">${esc(apiProfile.about)}</textarea><input id="realPhoto" value="${esc(apiProfile.photos?.[0] || '')}" placeholder="Photo URL"><button class="go" data-api="save-profile">Save profile</button></div>`;
       }
     } catch (err) {
       apiError = err.message || 'Something went wrong.';
-      if (/token|authorization/i.test(apiError)) { localStorage.removeItem(API_TOKEN_KEY); apiToken = ''; }
-      render();
+      renderApiApp();
     }
   }
 
   async function apiRestoreSession() {
     if (!apiToken) return;
-    apiMode = true; apiLoading = true; render();
+    apiMode = true; apiLoading = true; renderApiApp();
     try {
-      await apiRefreshProfile();
-      await apiLoadDiscover();
-      await apiLoadMatches();
+      await apiRefreshAll();
     } catch (err) {
-      localStorage.removeItem(API_TOKEN_KEY); apiToken = ''; apiProfile = null;
+      localStorage.removeItem(API_TOKEN_KEY); apiToken = ''; apiProfile = null; apiMode = true;
       apiError = 'Could not restore session: ' + err.message;
     } finally {
-      apiLoading = false; render();
+      apiLoading = false;
+      if (apiToken) render();
+      else renderApiApp();
     }
   }
-
 
   // Main Render Function
   function render() {
     const app = $('#app');
     if (!app) return;
-    if (apiMode) { renderApiApp(); return; }
+    if (apiMode && !apiToken) { renderApiApp(); return; }
+    if (apiMode && apiToken) apiSyncState();
     app.className = activeChatId ? 'in-chat' : '';
 
     // 1. Page 1: Title, Subtitle, Optional Loading Spinner, Phone Verification
@@ -1977,6 +1982,7 @@
 
   // Actions
   function performSwipe(liked, explicitId) {
+    if (apiMode && apiToken) { apiPerformSwipe(liked, explicitId).catch(err => toast(err.message)); return; }
     const cardEl = $('#card');
     const targetId = explicitId || (cardEl && cardEl.dataset.id);
     const other = allUsers()[targetId];
@@ -2047,6 +2053,7 @@
   }
 
   function sendMessage() {
+    if (apiMode && apiToken) { apiSendMessage().catch(err => toast(err.message)); return; }
     const input = $('#chatInput');
     const text = input ? input.value.trim() : '';
     const m = state.M[activeChatId];
@@ -2108,6 +2115,7 @@
     const t = e.target;
     if (t.dataset.vis !== undefined) {
       if (me()) me().vis = t.checked;
+      if (apiMode && apiToken) { apiRequest('/me/profile',{method:'PUT',body:JSON.stringify({is_visible:t.checked})}).then(apiRefreshAll).catch(err=>toast(err.message)); return; }
       save();
       return;
     }
@@ -2168,11 +2176,23 @@
     }
   });
 
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
     const btn = e.target.closest('button');
     if (!btn) return;
 
     const { a, tab, mode, chip, val, conv, topic, cval, chat, id, cname, mtab } = btn.dataset;
+
+    if (apiMode && apiToken) {
+      try {
+        if (a === 'create_profile' || a === 'save_profile') { e.preventDefault(); await apiSaveDraft(); return; }
+        if (a === 'swipe_yes' || a === 'swipe_no') { e.preventDefault(); await apiPerformSwipe(a === 'swipe_yes'); return; }
+        if (a === 'grid_like') { e.preventDefault(); await apiPerformSwipe(true,id); return; }
+        if (chat) { e.preventDefault(); await apiOpenMatchByKey(chat); return; }
+        if (a === 'unmatch') { e.preventDefault(); const m=state.M[activeChatId]; if(m && confirm('Unmatch this person?')) { await apiRequest('/matches/'+m.apiId+'/end',{method:'POST',body:'{}'}); activeChatId=null; apiActiveMatchId=null; await apiRefreshAll(); activeTab='matches'; render(); } return; }
+        if (a === 'submit_report') { e.preventDefault(); toast('Reporting is not connected to the server yet.'); return; }
+        if (a === 'outcome_met' || a === 'outcome_bad' || a === 'run_ai_swiper' || a === 'run_ai_matchmaker' || a === 'run_speed_dating' || a === 'blind_match') { e.preventDefault(); toast('This mode is still demo-only; it is not connected to real accounts yet.'); return; }
+      } catch(err) { e.preventDefault(); toast(err.message || 'Request failed.'); return; }
+    }
 
     if (chip) {
       const arr = D[chip] || (D[chip] = []);
