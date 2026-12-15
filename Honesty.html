@@ -1395,7 +1395,7 @@
   async function apiRequest(path, options = {}) {
     const headers = Object.assign({'Content-Type':'application/json'}, options.headers || {});
     if (apiToken) headers.Authorization = 'Bearer ' + apiToken;
-    const response = await fetch(apiBase.replace(/\\/$/, '') + path, Object.assign({}, options, {headers}));
+    const response = await fetch(apiBase.replace(/\/$/, '') + path, Object.assign({}, options, {headers}));
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || ('Request failed (' + response.status + ')'));
     return data;
@@ -1521,7 +1521,7 @@
       if (action === 'real-login') {
         apiAuthTab = 'register'; apiMode = true; apiError = ''; render();
       } else if (action === 'auth') {
-        apiBase = ($('#apiBase')?.value || apiBase).trim().replace(/\\/$/, '');
+        apiBase = ($('#apiBase')?.value || apiBase).trim().replace(/\/$/, '');
         localStorage.setItem(API_BASE_KEY, apiBase);
         const email = $('#apiEmail')?.value || '';
         const password = $('#apiPassword')?.value || '';
