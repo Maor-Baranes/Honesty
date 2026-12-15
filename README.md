@@ -1,55 +1,33 @@
-# Honesty — test build
+# Honesty — independent tester build
 
-Honesty is an early-stage dating-app test build. This repository contains a Flask API backed by SQLite and an Expo React Native client.
+Honesty is packaged as one standalone app with three ways to test it:
 
-## Run locally (free)
+- **GitHub Pages:** https://maor-baranes.github.io/Honesty/
+- **Standalone HTML:** open or download [Honesty.html](./Honesty.html). It runs in a browser without installing anything.
+- **Android APK:** download the latest `app-debug.apk` from the repository's [Releases](https://github.com/Maor-Baranes/Honesty/releases). Install it on an Android phone. If Android asks, allow installation from that browser/file manager.
 
-### 1. Backend
-```bash
-cd backend
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-python app.py
-```
-The API starts at `http://127.0.0.1:5000`. It creates `honesty.db` and seeds demo users on first run.
+All three use the same `index.html` app. Each tester's data stays on their own device/browser using local storage. There is no backend, account server, external database, or shared data between testers.
 
-### 2. Mobile client
-```bash
-cd mobile
-npm install
-npx expo start
-```
-Set `EXPO_PUBLIC_API_URL` in `mobile/.env` to your computer's LAN IP, e.g. `http://192.168.1.20:5000`, when testing on a physical phone. The phone and computer must be on the same Wi-Fi.
+## What's in the demo
 
-## Demo accounts
-The API seeds four profiles: Alex, Maya, Daniel and Noa. Use the account picker in the app; authentication is intentionally demo-only.
+- Profile creation and editing, photos, profile visibility, and profile preview
+- Age and distance search preferences
+- Swipe discovery, compatibility ranking, visibility grid, Blind Date, AI Swiper, AI Matchmaker, and Speed Dating demo modes
+- Incoming likes, mutual matches, and the five-slot cap: pending incoming likes plus active matches; a mutual match counts once
+- Prefer/Avoid conversation preferences
+- Match chat, 48-hour silence expiration, unmatch, report, and post-match outcomes
+- Demo profiles, test-mode shortcuts, simulated time, and reset controls
 
-## Current scope
-- Profile browsing and editing
-- Likes and passes
-- Mutual likes create matches
-- A maximum of five active incoming interests per user (pending likes + active matches; a match is counted once)
-- Match-level Prefer / Avoid preference controls
-- Match chat
-- 48-hour inactivity expiration checked when a match or its messages are accessed
-- Block and report endpoints
+## Important demo limitations
 
-## Not production-ready
-There is no real phone verification, password authentication, push notification, image storage, automated background scheduler, or production-grade moderation. Demo account switching is not secure authentication. SQLite is for local testing only. Do not use real personal or sensitive data.
+This is a self-contained presentation/test build, not a live dating service. Testers do not interact with one another. Phone verification and identity confirmation are simulated; premium/AI/speed-dating modes use local demo logic rather than live AI or real-time matchmaking. No SMS is sent and no report is transmitted to a moderation team.
 
-## API
-- `GET /api/health`
-- `GET /api/users`
-- `GET /api/users/<id>`
-- `PATCH /api/users/<id>`
-- `GET /api/discover/<user_id>`
-- `POST /api/interactions` with `{from_user_id,to_user_id,action}` where action is `like` or `pass`
-- `GET /api/incoming/<user_id>`
-- `GET /api/matches/<user_id>`
-- `GET /api/matches/<match_id>/messages`
-- `POST /api/matches/<match_id>/messages`
-- `PUT /api/matches/<match_id>/preferences`
-- `POST /api/block`
-- `POST /api/report`
+## Android build
+
+The repository builds an installable debug APK automatically after changes are pushed to `main`/`master` (or when the workflow is run manually). To build on Windows yourself:
+
+1. Install Node.js 22+ and Android Studio (Android SDK).
+2. Run `build-apk.bat`.
+3. The APK is saved to `output\\Honesty-debug.apk`.
+
+The GitHub Actions workflow also publishes the APK to Releases and deploys the website to GitHub Pages.
