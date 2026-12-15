@@ -1,8 +1,9 @@
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
-from sqlalchemy import and_, or_, func, select
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import aliased
 
 from . import db
 from .models import User, Profile, Swipe, Match, Message, utcnow
@@ -23,21 +24,17 @@ def active_match_query(user_id):
     )
 
 
+def as_utc(value):
+    # SQLite drops timezone metadata; interpret its stored timestamps as UTC.
+    return value.replace(tzinfo=utcnow().tzinfo) if value.tzinfo is None else value
+
+
 def interest_load(user_id):
-    # A mutual like becomes one active match, not one match plus one pending like.
+    # Matches count once; their original incoming like is not counted separately.
     active_matches = active_match_query(user_id).count()
-    pending_likes = db.session.query(func.count(Swipe.id)).filter(
-        Swipe.to_user_id == user_id,
-        Swipe.action == "like",
-        ~db.exists().where(and_(
-            Swipe.from_user_id == user_id,
-            Swipe.to_user_id == Swipe.from_user_id  # replaced below by explicit alias condition
-        ))
-    )
-    # Use a correlated query to exclude likes with a reciprocal like or an existing match.
-    incoming = db.aliased(Swipe)
-    reciprocal = db.aliased(Swipe)
-    pair_match = db.aliased(Match)
+    incoming = aliased(Swipe)
+    reciprocal = aliased(Swipe)
+    pair_match = aliased(Match)
     pending = db.session.query(func.count(incoming.id)).filter(
         incoming.to_user_id == user_id,
         incoming.action == "like",
@@ -47,14 +44,16 @@ def interest_load(user_id):
             reciprocal.action == "like",
         ).exists(),
         ~db.session.query(pair_match.id).filter(
-            pair_match.user_low_id == func.least(user_id, incoming.from_user_id),
-            pair_match.user_high_id == func.greatest(user_id, incoming.from_user_id),
+            pair_match.user_low_id == min(user_id, incoming.from_user_id),
+            pair_match.user_high_id == max(user_id, incoming.from_user_id),
         ).exists(),
     ).scalar() or 0
     return active_matches + pending
 
 
 def serialize_profile(profile):
+    if profile is None:
+        return None
     return {
         "id": profile.user_id,
         "name": profile.name,
@@ -71,12 +70,12 @@ def serialize_profile(profile):
 def serialize_match(match, viewer_id):
     other_id = match.user_high_id if match.user_low_id == viewer_id else match.user_low_id
     other = db.session.get(Profile, other_id)
-    expires_at = match.last_message_at + MATCH_TTL
+    expires_at = as_utc(match.last_message_at) + MATCH_TTL
     return {
         "id": match.id,
-        "other": serialize_profile(other) if other else None,
-        "created_at": match.created_at.isoformat(),
-        "last_message_at": match.last_message_at.isoformat(),
+        "other": serialize_profile(other),
+        "created_at": as_utc(match.created_at).isoformat(),
+        "last_message_at": as_utc(match.last_message_at).isoformat(),
         "expires_at": expires_at.isoformat(),
         "ended": match.ended_at is not None,
     }
@@ -124,7 +123,7 @@ def login():
 def get_me():
     user = current_user()
     return jsonify({"user_id": user.id, "email": user.email,
-                    "profile": serialize_profile(user.profile) if user.profile else None,
+                    "profile": serialize_profile(user.profile),
                     "incoming_interests": interest_load(user.id),
                     "interest_limit": MAX_INTERESTS})
 
@@ -165,12 +164,13 @@ def discover():
     already_seen = db.session.query(Swipe.to_user_id).filter(
         Swipe.from_user_id == viewer_id
     )
-    profiles = Profile.query.join(User).filter(
+    profiles = Profile.query.filter(
         Profile.user_id != viewer_id,
         Profile.is_visible.is_(True),
         ~Profile.user_id.in_(already_seen),
     ).limit(100).all()
-    visible = [serialize_profile(p) for p in profiles if interest_load(p.user_id) < MAX_INTERESTS]
+    visible = [serialize_profile(p) for p in profiles
+               if interest_load(p.user_id) < MAX_INTERESTS]
     return jsonify({"profiles": visible})
 
 
@@ -190,10 +190,11 @@ def interact():
         return jsonify({"error": "Profile not found."}), 404
 
     try:
-        # Lock the recipient row so concurrent likes cannot exceed the five-slot cap.
-        recipient = db.session.execute(
-            select(User).where(User.id == target_id).with_for_update()
-        ).scalar_one()
+        # Lock both accounts in stable order to serialize cap checks and avoid lock-order deadlocks.
+        db.session.execute(
+            select(User).where(User.id.in_([actor_id, target_id]))
+            .order_by(User.id).with_for_update()
+        ).scalars().all()
         existing = Swipe.query.filter_by(from_user_id=actor_id, to_user_id=target_id).first()
         if existing:
             return jsonify({"error": "You've already made a decision on this profile."}), 409
@@ -231,7 +232,7 @@ def list_matches():
     now = utcnow()
     matches = active_match_query(user_id).all()
     for match in matches:
-        if match.last_message_at + MATCH_TTL <= now:
+        if as_utc(match.last_message_at) + MATCH_TTL <= now:
             match.ended_at = now
             match.ended_reason = "expired"
     db.session.commit()
@@ -244,7 +245,7 @@ def get_authorized_match(match_id, user_id):
         Match.id == match_id,
         or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
     ).first()
-    if match and match.ended_at is None and match.last_message_at + MATCH_TTL <= utcnow():
+    if match and match.ended_at is None and as_utc(match.last_message_at) + MATCH_TTL <= utcnow():
         match.ended_at = utcnow()
         match.ended_reason = "expired"
         db.session.commit()
@@ -263,7 +264,7 @@ def get_messages(match_id):
     messages = Message.query.filter_by(match_id=match.id).order_by(Message.created_at.asc()).all()
     return jsonify({"messages": [{
         "id": m.id, "sender_id": m.sender_id, "body": m.body,
-        "created_at": m.created_at.isoformat()
+        "created_at": as_utc(m.created_at).isoformat()
     } for m in messages]})
 
 
@@ -284,7 +285,7 @@ def send_message(match_id):
     match.last_message_at = utcnow()
     db.session.add(message)
     db.session.commit()
-    return jsonify({"id": message.id, "created_at": message.created_at.isoformat()}), 201
+    return jsonify({"id": message.id, "created_at": as_utc(message.created_at).isoformat()}), 201
 
 
 @api.post("/matches/<int:match_id>/end")
