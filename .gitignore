@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+.env
+node_modules/
+.expo/
+dist/
