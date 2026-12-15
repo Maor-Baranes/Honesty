@@ -1470,7 +1470,7 @@
     if (activeChatId && state.M[activeChatId]) {
       const m = state.M[activeChatId];
       const other = all[m.a === state.uid ? m.b : m.a];
-      const hoursLeft = Math.max(0, Math.ceil((m.created + 2 * DAY_MS - now()) / 3600000));
+      const hoursLeft = Math.max(0, Math.ceil((m.last + 2 * DAY_MS - now()) / 3600000));
       const outcomeGiven = m['out_' + state.uid];
       const chatMsgs = state.MSGS[activeChatId] || [];
 
