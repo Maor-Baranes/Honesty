@@ -1464,10 +1464,12 @@
       state.M[key] = {id:key,apiId:m.id,a:state.uid,b:otherId,created:Date.parse(m.created_at)||last,last,turn:null,end:null};
     });
     if (apiDraftUserId !== state.uid) { D = apiProfile.sex ? copyProfileToDraft(apiProfile) : Object.assign(emptyDraft(), apiProfile); apiDraftUserId = state.uid; }
+    if (apiPrefsUserId !== state.uid) { state.searchPrefs = Object.assign({}, state.searchPrefs, apiProfile.preferences || {}); apiPrefsUserId = state.uid; }
   }
 
   let apiActiveMatchId = null;
   let apiDraftUserId = null;
+  let apiPrefsUserId = null;
 
   async function apiRefreshAll() {
     await apiRefreshProfile();
@@ -1477,7 +1479,7 @@
 
   function apiLogout() {
     apiToken = ''; apiProfile = null; apiCandidates = []; apiMatches = []; apiIncomingLikes = [];
-    apiMode = false; apiActiveMatchId = null; activeChatId = null;
+    apiMode = false; apiActiveMatchId = null; activeChatId = null; apiDraftUserId = null; apiPrefsUserId = null;
     localStorage.removeItem(API_TOKEN_KEY);
     state.step = 'phone';
     render();
@@ -2110,6 +2112,11 @@
 
   document.addEventListener('change', async e => {
     const t = e.target;
+    if (t.dataset.sp && apiMode && apiToken) {
+      apiRequest('/me/profile',{method:'PUT',body:JSON.stringify({preferences:state.searchPrefs})})
+        .then(apiLoadDiscover).catch(err=>toast(err.message));
+      return;
+    }
     if (t.dataset.vis !== undefined) {
       if (me()) me().vis = t.checked;
       if (apiMode && apiToken) { apiRequest('/me/profile',{method:'PUT',body:JSON.stringify({is_visible:t.checked})}).then(apiRefreshAll).catch(err=>toast(err.message)); return; }
