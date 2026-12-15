@@ -1,0 +1,2273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#fbf5ed">
+<meta name="description" content="Honesty — Fixing the dating world.">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Honesty — Fixing the dating world.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #fbf5ed;
+    --card: #ffffff;
+    --card-elev: #f5e9da;
+    --ink: #34291f;
+    --mute: #817466;
+    --line: #eadfd1;
+    --ac: #d66a24;
+    --ok: #27856e;
+    --bad: #c84b5a;
+    --fire: linear-gradient(135deg, #e07a2d, #b94f18);
+    color-scheme: light;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: radial-gradient(ellipse at 50% -15%, #f5dfc6 0%, var(--bg) 48%);
+    color: var(--ink);
+    font: 16px/1.5 'Barlow', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: hidden;
+    min-height: 100%;
+  }
+
+  body {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  main {
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 16px 16px 104px;
+    position: relative;
+    min-height: 100vh;
+  }
+
+  main.in-chat {
+    padding-bottom: 92px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  h1, h2, h3 {
+    font-family: 'Anton', Impact, 'Arial Narrow', sans-serif;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    margin: 14px 0 6px;
+  }
+
+  h1 {
+    font-size: 56px;
+    line-height: 1;
+    margin: 8px 0 0;
+    background: var(--fire);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .tagline {
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--ink);
+    margin: 4px 0 18px;
+  }
+
+  h2 { font-size: 24px; }
+  h3 { font-size: 15px; color: var(--ac); margin-top: 18px; }
+  p { margin: 8px 0; }
+  small { color: var(--mute); font-size: 13px; }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 11px 14px;
+  }
+
+  input, select, textarea {
+    width: 100%;
+    margin: 4px 0;
+  }
+
+  textarea {
+    min-height: 84px;
+    resize: vertical;
+  }
+
+  input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    vertical-align: middle;
+    accent-color: var(--ac);
+  }
+
+  input[type="range"] {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    accent-color: var(--ac);
+  }
+
+  button {
+    cursor: pointer;
+    min-height: 44px;
+    transition: transform 0.08s ease, opacity 0.15s ease, border-color 0.15s ease;
+  }
+
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .go {
+    background: var(--fire);
+    color: #ffffff;
+    border: 0;
+    width: 100%;
+    margin-top: 12px;
+    font-family: 'Anton', Impact, sans-serif;
+    font-size: 17px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 13px 16px;
+  }
+
+  .ghost {
+    background: transparent;
+    border: 1px solid var(--line);
+    margin-top: 8px;
+    width: 100%;
+  }
+
+  .speedrun-btn {
+    background: var(--card-elev);
+    border: 1px dashed var(--ac);
+    color: var(--ac);
+    width: 100%;
+    margin-top: 12px;
+    font-weight: 700;
+    font-size: 14px;
+  }
+
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 16px;
+    margin: 12px 0;
+    box-shadow: 0 8px 24px rgba(65, 37, 59, 0.055);
+  }
+
+  .rule-banner {
+    background: rgba(255, 122, 26, 0.11);
+    border: 1px solid rgba(255, 122, 26, 0.4);
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-size: 13px;
+    margin: 6px 0;
+  }
+
+  .warn-banner {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-size: 13px;
+    margin: 6px 0;
+  }
+
+  /* Country Picker */
+  .country-list {
+    max-height: 168px;
+    overflow-y: auto;
+    background: var(--card-elev);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin-top: 4px;
+  }
+
+  .country-opt {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    padding: 10px 12px;
+    min-height: 40px;
+    font-size: 14px;
+  }
+
+  .country-opt:last-child { border-bottom: 0; }
+  .country-opt.selected {
+    background: rgba(255, 122, 26, 0.2);
+    color: var(--ac);
+    font-weight: 700;
+  }
+
+  /* Chips */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0;
+  }
+
+  .chips button {
+    margin: 0;
+    padding: 7px 12px;
+    min-height: 36px;
+    border-radius: 99px;
+    font-size: 13px;
+  }
+
+  .chips button.on {
+    background: var(--fire);
+    color: #ffffff;
+    border-color: transparent;
+    font-weight: 700;
+  }
+
+  .chips button.on-red {
+    background: var(--bad);
+    color: #fff;
+    border-color: transparent;
+    font-weight: 700;
+  }
+
+  /* Prefer / Avoid Rows */
+  .pref-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pref-row:last-child { border-bottom: 0; }
+  .pref-row span { font-size: 14px; flex: 1; }
+
+  .seg { display: flex; gap: 4px; }
+  .seg button {
+    min-height: 34px;
+    padding: 5px 9px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+  .seg button.p-on {
+    background: var(--ok);
+    color: #061b0e;
+    border-color: transparent;
+    font-weight: 700;
+  }
+  .seg button.a-on {
+    background: var(--bad);
+    color: #fff;
+    border-color: transparent;
+    font-weight: 700;
+  }
+
+  /* App Top Bar & Navigation */
+  .app-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .mini-logo {
+    font-family: 'Anton', Impact, sans-serif;
+    font-size: 26px;
+    background: var(--fire);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    letter-spacing: 0.03em;
+  }
+
+  .rules-pill {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 99px;
+    border-color: var(--ac);
+    color: var(--ac);
+  }
+
+  nav {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  nav button {
+    flex: 1;
+    padding: 8px 4px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  nav button.on {
+    border-color: var(--ac);
+    color: var(--ac);
+    background: var(--card-elev);
+  }
+
+  /* Discovery Modes Bar */
+  .mode-bar {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+    scrollbar-width: none;
+  }
+  .mode-bar::-webkit-scrollbar { display: none; }
+
+  .mode-bar button {
+    flex: none;
+    white-space: nowrap;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 99px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .mode-bar button.on {
+    background: var(--fire);
+    color: #ffffff;
+    border-color: transparent;
+  }
+
+  .mode-bar button.prem {
+    border-style: dashed;
+    border-color: var(--ac);
+  }
+
+  .mode-bar button.prem.on { border-style: solid; }
+
+  /* Profile Card */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+  }
+
+  .card img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  .card section { padding: 14px 16px; }
+
+  .tag {
+    display: inline-block;
+    font: 11px 'Barlow', sans-serif;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: var(--card-elev);
+    border-radius: 6px;
+    padding: 2px 7px;
+    vertical-align: middle;
+    margin: 2px 3px 2px 0;
+  }
+
+  .tag.demo { border-style: dashed; border-color: var(--mute); }
+  .tag.ver { border-color: rgba(56, 193, 114, 0.45); color: #86efac; }
+  .tag.g { border-color: rgba(56, 193, 114, 0.35); color: #86efac; }
+  .tag.r { border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .row > * { flex: 1; }
+
+  .round {
+    display: flex;
+    gap: 18px;
+    justify-content: center;
+    margin: 14px 0;
+  }
+
+  .round button {
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    font-size: 26px;
+    padding: 0;
+  }
+
+  .round button.y {
+    background: var(--fire);
+    color: #ffffff;
+    border: 0;
+  }
+
+  /* Match Chat */
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    padding: 8px 0;
+    z-index: 8;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .av {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: none;
+  }
+
+  .top button { padding: 6px 12px; min-height: 38px; }
+
+  .menu {
+    position: absolute;
+    right: 16px;
+    top: 58px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 6px;
+    min-width: 240px;
+    z-index: 12;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+  }
+
+  .menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: none;
+    padding: 10px 12px;
+    min-height: 40px;
+  }
+
+  .menu button:disabled { color: var(--mute); }
+
+  #log {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 12px 0 18px;
+    min-height: 56vh;
+  }
+
+  .msg {
+    padding: 9px 13px;
+    border-radius: 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    margin: 4px 0;
+    width: fit-content;
+    max-width: 82%;
+    word-wrap: break-word;
+  }
+
+  .mine {
+    margin-left: auto;
+    background: var(--fire);
+    color: #ffffff;
+    border: 0;
+    font-weight: 500;
+  }
+
+  /* Fixed Bottom Message Bar */
+  .chat-composer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 20;
+  }
+
+  .chat-composer-inner {
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chat-composer input {
+    margin: 0;
+    flex: 1;
+    border-radius: 99px;
+    padding: 11px 16px;
+  }
+
+  .arrow-btn {
+    width: 46px;
+    height: 46px;
+    min-height: 46px;
+    border-radius: 50%;
+    background: var(--fire);
+    color: #ffffff;
+    border: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+
+  .li {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    margin-bottom: 8px;
+  }
+
+  /* Rules & Search Prefs Modal */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 7, 5, 0.88);
+    z-index: 30;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 12px;
+  }
+
+  @media (min-width: 500px) {
+    .modal-overlay { align-items: center; }
+  }
+
+  .modal-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    width: 100%;
+    max-width: 430px;
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 18px 18px 22px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  }
+
+  .rule-row {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .rule-row:last-child { border-bottom: 0; }
+  .rule-row b { color: var(--ac); display: block; margin-bottom: 2px; }
+
+  /* Spinner & Toast */
+  .spinner {
+    width: 32px;
+    height: 32px;
+    border: 3px solid var(--line);
+    border-top-color: var(--ac);
+    border-radius: 50%;
+    animation: spin 0.75s linear infinite;
+    margin: 14px auto;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  #toast {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    max-width: 408px;
+    margin: 0 auto;
+    background: var(--ink);
+    color: var(--bg);
+    font-weight: 600;
+    padding: 12px 14px;
+    border-radius: 14px;
+    display: none;
+    text-align: center;
+    z-index: 50;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Refined, warm editorial look: clear hierarchy, soft surfaces, one action accent. */
+  h1 { letter-spacing: .015em; }
+  h2 { letter-spacing: .015em; }
+  .go { border-radius: 15px; box-shadow: 0 7px 18px rgba(190, 91, 28, .20); }
+  .go:active { filter: brightness(.96); }
+  .ghost { background: rgba(255,255,255,.62); }
+  nav { padding: 5px; border: 1px solid var(--line); border-radius: 17px; background: rgba(255,255,255,.72); }
+  nav button { border-color: transparent; background: transparent; border-radius: 12px; }
+  nav button.on { background: #f8e8d6; border-color: transparent; color: #a94d17; }
+  .card { box-shadow: 0 12px 30px rgba(83,55,30,.11); border-color: #eadcc9; }
+  .mode-bar button.on, .chips button.on { color: #fff; }
+  .rules-pill { background: #fff; border-color: #edcfad; color: #a94d17; }
+  input, select, textarea { background: #fff; border-color: #e7d8c5; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid rgba(214,106,36,.24); border-color: var(--ac); }
+  .activity-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .activity-grid > div { padding:12px; border-radius:14px; background:#fbf1e5; }
+  .activity-grid small { display:block; }
+  .activity-grid b { display:block; font:28px 'Anton',Impact,sans-serif; color:var(--ac); }
+</style>
+</head>
+<body>
+<main id="app">
+  <h1>Honesty</h1>
+  <div class="tagline">Fixing the dating world.</div>
+  <div class="spinner"></div>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const MAX_LIMIT = 5;
+  const DAY_MS = 86400000;
+  const STORAGE_KEY = 'honesty_app_state_v3';
+
+  // Safe storage wrapper with in-memory fallback for sandboxed iframes or private browsing
+  let memStorage = {};
+  function readStore() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return memStorage[STORAGE_KEY] || null;
+    }
+  }
+  function writeStore(obj) {
+    memStorage[STORAGE_KEY] = obj;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+    } catch (e) {
+      // Fallback already saved in memory
+    }
+  }
+
+  // Country list searchable by name or dialing code
+  const COUNTRIES = [
+    { name: 'Israel', code: '+972', flag: '🇮🇱' },
+    { name: 'United States', code: '+1', flag: '🇺🇸' },
+    { name: 'United Kingdom', code: '+44', flag: '🇬🇧' },
+    { name: 'Canada', code: '+1', flag: '🇨🇦' }
+  ];
+
+  // 10 Pre-seeded Demo Users (5 Women, 5 Men) for immediate live testing
+  // Profile Domain Constants
+  const TOPICS = [
+    'Travel', 'Music', 'Games', 'Family plans', 'Work',
+    'Food', 'Books', 'Fitness', 'Philosophy', 'Movies', 'Science', 'Humor'
+  ];
+
+  // Meaningful polarizing traits (no generic traits like "Kind")
+  const TRAIT_FLAGS = [
+    'Religion', 'Atheism', 'Directness', 'Dogs', 'Cats',
+    'Keeps plans', 'Sarcastic', 'Night owl', 'Early bird',
+    'Workaholic', 'Spontaneous', 'Homebody', 'Minimalist'
+  ];
+
+  const RELIGIONS = [
+    'Secular', 'Atheist', 'Agnostic', 'Traditional',
+    'Religious', 'Spiritual', 'Jewish', 'Christian', 'Muslim', 'Other'
+  ];
+
+  const DIETS = [
+    'Omnivore', 'Vegetarian', 'Vegan', 'Pescatarian', 'Kosher'
+  ];
+
+  const REASONS = [
+    'Long-term Romance', 'Short-Term Sex'
+  ];
+
+  const WHEN_ASK_OUT = [
+    'Immediately',
+    'After a few conversations',
+    'After a week of talk',
+    'After two weeks of talk'
+  ];
+
+  const CONV_TOPICS = [
+    { key: 'sexual', label: 'Sexual talk' },
+    { key: 'sarcasm', label: 'Sarcasm' },
+    { key: 'serious', label: 'Seriously get to know each other' }
+  ];
+
+  const $ = sel => document.querySelector(sel);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const safeImg = u => String(u || '').startsWith('data:image/') ? u : '';
+
+  function toast(msg, duration) {
+    const el = $('#toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => {
+      el.style.display = 'none';
+    }, duration || 3800);
+  }
+
+  // Generate clean vector avatars for Demo users & placeholder avatars
+  function makeAvatar(name, hue, num) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="hsl(${hue}, 52%, 29%)"/>
+          <stop offset="100%" stop-color="hsl(${(hue + 36) % 360}, 62%, 18%)"/>
+        </linearGradient>
+      </defs>
+      <rect width="400" height="500" fill="url(#bg)"/>
+      <circle cx="200" cy="195" r="82" fill="hsl(${hue}, 55%, 74%)"/>
+      <path d="M55 500c0-220 290-220 290 0" fill="hsl(${hue}, 55%, 74%)"/>
+      <rect x="110" y="22" width="180" height="30" rx="15" fill="rgba(0,0,0,0.45)"/>
+      <text x="200" y="42" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff" font-family="sans-serif">${name} · Photo ${num}</text>
+    </svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+
+  // 10 Demo Users (5 Women, 5 Men)
+  const NAMES = {
+    f: ['Noa', 'Maya', 'Tamar', 'Lina', 'Shira'],
+    m: ['Adam', 'Omer', 'Daniel', 'Yoni', 'Amit']
+  };
+
+  const DEMO_BIOS = [
+    'I will beat you at board games and admit when I lose.',
+    'Direct communication only. Zero tolerance for flaking.',
+    'Weekend desert hikes, weekday espresso.',
+    'I cook from scratch. You bring good stories.',
+    'Ask me about the last book that changed my mind.'
+  ];
+
+  const DEMO_JOBS = [
+    ['Product Designer', 'Illustrate children’s books', 'Ceramics & typography'],
+    ['Software Engineer', 'Build climate tools', 'Trail running'],
+    ['Veterinarian', 'Run an animal sanctuary', 'Wildlife photography'],
+    ['Architect', 'Design desert homes', 'Woodworking'],
+    ['Data Analyst', 'Documentary filmmaker', 'Jazz piano']
+  ];
+
+  function pickSubset(arr, seed, count) {
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      const item = arr[(seed + k * (k + 1)) % arr.length];
+      if (!out.includes(item)) out.push(item);
+    }
+    return out;
+  }
+
+  const DEMO_USERS = {};
+  ['f', 'm'].forEach(sex => {
+    NAMES[sex].forEach((name, i) => {
+      const id = 'demo_' + sex + i;
+      const jb = DEMO_JOBS[i % DEMO_JOBS.length];
+      DEMO_USERS[id] = {
+        id,
+        demo: true,
+        sex,
+        verified: i % 5 !== 4,
+        verifyMethod: i % 5 !== 4 ? 'Live Selfie Liveness Check' : 'Skip for now (Unverified badge)',
+        name,
+        age: 22 + ((i * 3) % 15),
+        city: 'Be’er Sheva',
+        dist: 2 + ((i * 6) % 38),
+        about: DEMO_BIOS[i],
+        curJob: jb[0],
+        dreamJob: jb[1],
+        passion: jb[2],
+        religion: RELIGIONS[i % RELIGIONS.length],
+        diet: DIETS[i % DIETS.length],
+        reason: i % 4 === 3 ? 'Short-Term Sex' : 'Long-term Romance',
+        when: WHEN_ASK_OUT[i % WHEN_ASK_OUT.length],
+        firstConv: {
+          sexual: i % 4 === 3 ? 'Prefer' : 'Avoid',
+          sarcasm: i % 2 === 0 ? 'Prefer' : 'Avoid',
+          serious: i % 3 === 0 ? 'Prefer' : 'Avoid'
+        },
+        genConv: {
+          sexual: i % 2 === 0 ? 'Prefer' : 'Avoid',
+          sarcasm: 'Prefer',
+          serious: i % 4 === 3 ? 'Avoid' : 'Prefer'
+        },
+        photos: [
+          makeAvatar(name, i * 44 + (sex === 'm' ? 20 : 0), 1),
+          makeAvatar(name, i * 44 + 120, 2)
+        ],
+        talkT: pickSubset(TOPICS, i, 3),
+        knowT: pickSubset(TOPICS, i + 4, 2),
+        green: pickSubset(TRAIT_FLAGS, i, 3),
+        red: pickSubset(TRAIT_FLAGS, i + 5, 2),
+        mine: pickSubset(TRAIT_FLAGS, i + 1, 3),
+        flaws: pickSubset(TRAIT_FLAGS, i + 6, 1),
+        vis: true,
+        likesBack: i !== 3,
+        ghosts: i === 2
+      };
+    });
+  });
+
+  const DEMO_REPLIES = [
+    'Honest answer? I respect that. Tell me more.',
+    'Ha, fair enough. You definitely have my attention.',
+    'I could talk about that for hours. What got you into it?',
+    'Glad we skipped the small talk. When are you free?'
+  ];
+
+  // Application State
+  function createDefaultState() {
+    return {
+      uid: 'user_' + Math.random().toString(36).slice(2, 9),
+      booting: true,
+      step: 'phone', // 'phone' | 'profile' | 'app'
+      countryQuery: '',
+      selectedCountry: COUNTRIES[0],
+      phoneNumber: '',
+      codeSent: false,
+      expectedCode: '',
+      enteredCode: '',
+      phoneVerified: false,
+      testMode: false,
+      timeOffset: 0,
+      U: {},
+      SW: {},
+      M: {},
+      MSGS: {},
+      searchPrefs: {
+        minAge: 18,
+        maxAge: 45,
+        maxKm: 50,
+        mode: 'swipe' // 'swipe' | 'compat' | 'blind' | 'ai_swiper' | 'ai_matchmaker' | 'speed_dating'
+      },
+      aiWish: '',
+      aiTaught: false,
+      showRulesModal: false,
+      rulesTab: 'rules' // 'rules' | 'prefs'
+    };
+  }
+
+  let state = Object.assign(createDefaultState(), readStore() || {});
+  state.booting = true;
+
+  function save() {
+    const copy = Object.assign({}, state);
+    delete copy.booting;
+    writeStore(copy);
+  }
+
+  // UI ephemeral state
+  let activeTab = 'find'; // 'find' | 'grid' | 'matches' | 'me'
+  let activeChatId = null;
+  let chatMenuOpen = false;
+  let reporting = false;
+  let previewProfile = false;
+  let photoIndex = 0;
+
+  // Draft profile object
+  function emptyDraft() {
+    return {
+      name: '',
+      age: '',
+      sex: '',
+      city: 'Be’er Sheva',
+      verifyMethod: 'Live Selfie Liveness Check',
+      verifyConfirmed: false,
+      about: '',
+      curJob: '',
+      dreamJob: '',
+      passion: '',
+      religion: RELIGIONS[0],
+      diet: DIETS[0],
+      reason: REASONS[0],
+      when: WHEN_ASK_OUT[1],
+      firstConv: { sexual: 'Avoid', sarcasm: 'Prefer', serious: 'Prefer' },
+      genConv: { sexual: 'Avoid', sarcasm: 'Prefer', serious: 'Prefer' },
+      photos: [],
+      talkT: [],
+      knowT: [],
+      green: [],
+      red: [],
+      mine: [],
+      flaws: []
+    };
+  }
+
+  let D = emptyDraft();
+
+  const PROFILE_FIELDS = [
+    'city', 'verifyMethod', 'verifyConfirmed', 'about', 'curJob', 'dreamJob',
+    'passion', 'religion', 'diet', 'reason', 'when', 'firstConv', 'genConv',
+    'photos', 'talkT', 'knowT', 'green', 'red', 'mine', 'flaws'
+  ];
+
+  function copyProfileToDraft(u) {
+    const d = emptyDraft();
+    d.name = u.name || '';
+    d.age = u.age || '';
+    d.sex = u.sex || '';
+    PROFILE_FIELDS.forEach(k => {
+      if (u[k] !== undefined) {
+        d[k] = JSON.parse(JSON.stringify(u[k]));
+      }
+    });
+    return d;
+  }
+
+  // Selectors & Core Rules
+  const now = () => Date.now() + (state.timeOffset || 0);
+  const allUsers = () => Object.assign({}, DEMO_USERS, state.U);
+  const me = () => state.U[state.uid] || null;
+  const pairId = (a, b) => [a, b].sort().join('__');
+
+  const activeMatchesCount = id =>
+    Object.values(state.M).filter(m => !m.end && (m.a === id || m.b === id)).length;
+
+  const pendingLikesCount = id =>
+    Object.values(state.SW).filter(s =>
+      s.to === id &&
+      s.like &&
+      !state.SW[id + '_' + s.from] &&
+      !state.M[pairId(id, s.from)]
+    ).length;
+
+  const totalLoad = id => activeMatchesCount(id) + pendingLikesCount(id);
+  const isHiddenByCap = id => totalLoad(id) >= MAX_LIMIT;
+
+  // Content moderation rule for bio
+  function validateBio(text) {
+    const t = String(text || '');
+    if (/(instagram|insta\b|ig:|tiktok|snapchat|snap:|twitter|x\.com|onlyfans|telegram|t\.me|whatsapp|wa\.me|facebook|youtube|@[a-z0-9_.]{2,}|https?:\/\/|www\.)/i.test(t)) {
+      return 'Spreading your social media accounts or links is forbidden.';
+    }
+    if (/\b(hate|kill all|subhuman|vermin|racial slur|death to)\b/i.test(t)) {
+      return 'Spreading hatred is forbidden.';
+    }
+    return null;
+  }
+
+  // Compatibility scoring
+  function calcCompat(viewer, other) {
+    let pts = 0;
+    if (viewer.reason === other.reason) pts += 5;
+    if (viewer.religion === other.religion) pts += 3;
+    if (viewer.diet === other.diet) pts += 2;
+    if (viewer.when === other.when) pts += 3;
+    (viewer.talkT || []).forEach(x => { if ((other.talkT || []).includes(x)) pts += 1; });
+    (viewer.green || []).forEach(x => { if ((other.mine || []).includes(x)) pts += 3; });
+    (viewer.red || []).forEach(x => { if ((other.flaws || []).includes(x)) pts -= 5; });
+    CONV_TOPICS.forEach(ct => {
+      if ((viewer.firstConv || {})[ct.key] === 'Avoid' && (other.firstConv || {})[ct.key] === 'Prefer') pts -= 3;
+      if ((viewer.genConv || {})[ct.key] === 'Avoid' && (other.genConv || {})[ct.key] === 'Prefer') pts -= 3;
+    });
+    return pts;
+  }
+
+  function getCandidates(ignoreFilters) {
+    const u = me();
+    if (!u) return [];    const sp = state.searchPrefs;
+    return Object.values(allUsers())
+      .filter(o => {
+        if (o.id === state.uid || o.banned) return false;
+        if (o.sex === u.sex) return false; // Strict Male <-> Female matching
+        if (state.SW[state.uid + '_' + o.id]) return false;
+        if (!o.demo && isHiddenByCap(o.id)) return false;
+        if (!ignoreFilters) {
+          if (o.age < sp.minAge || o.age > sp.maxAge) return false;
+          if ((o.dist || 10) > sp.maxKm) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (sp.mode === 'compat') {
+          return calcCompat(u, b) - calcCompat(u, a);
+        }
+        // Keep discovery order predictable; no popularity-based ranking.
+        return (a.demo ? 1 : 0) - (b.demo ? 1 : 0);
+      });
+  }
+
+  // Test Mode Speedrun Auto-Fill
+  function fillTestProfile() {
+    const sex = Math.random() < 0.5 ? 'f' : 'm';
+    D = {
+      name: sex === 'f' ? 'Maya (Test)' : 'Alex (Test)',
+      age: 27,
+      sex,
+      city: 'Be’er Sheva',
+      verifyMethod: 'Live Selfie Liveness Check',
+      verifyConfirmed: true,
+      about: 'Testing Honesty! Direct communicator, coffee lover, zero games.',
+      curJob: 'UX Researcher',
+      dreamJob: 'Design Ethicist',
+      passion: 'Desert hiking & vinyl records',
+      religion: 'Secular',
+      diet: 'Vegetarian',
+      reason: 'Long-term Romance',
+      when: 'After a few conversations',
+      firstConv: { sexual: 'Avoid', sarcasm: 'Prefer', serious: 'Prefer' },
+      genConv: { sexual: 'Avoid', sarcasm: 'Prefer', serious: 'Prefer' },
+      photos: [makeAvatar('You', 26, 1), makeAvatar('You', 150, 2)],
+      talkT: ['Travel', 'Philosophy', 'Food'],
+      knowT: ['Family plans', 'Books'],
+      green: ['Directness', 'Dogs', 'Keeps plans'],
+      red: ['Workaholic'],
+      mine: ['Directness', 'Spontaneous', 'Keeps plans'],
+      flaws: ['Night owl']
+    };
+  }
+
+  function runSpeedrun() {
+    state.testMode = true;
+    state.phoneVerified = true;
+    if (!state.phoneNumber) state.phoneNumber = '501234567';
+    if (!me()) {
+      fillTestProfile();
+      state.U[state.uid] = {
+        id: state.uid,
+        sex: D.sex,
+        verified: true,
+        name: D.name,
+        age: +D.age,
+        ...Object.fromEntries(PROFILE_FIELDS.map(k => [k, JSON.parse(JSON.stringify(D[k]))])),
+        vis: true,
+        banned: false,
+        met: 0,
+        bad: 0,
+        created: now()
+      };
+    }
+    state.step = 'app';
+    state.showRulesModal = true;
+    state.rulesTab = 'rules';
+    save();
+    render();
+  }
+
+  // Background 48h Silence & Conduct Policing
+  function checkExpirations() {
+    const u = me();
+    if (!u) return;
+    let changed = false;
+    Object.values(state.M).forEach(m => {
+      if (m.end || (m.a !== state.uid && m.b !== state.uid)) return;
+      if (now() - m.last > 2 * DAY_MS) {
+        let reason = 'Unmatched automatically: 48 hours of silence.';
+        if (m.turn) {
+          const ghoster = allUsers()[m.turn];
+          reason = `${ghoster ? ghoster.name : 'Someone'} left the chat silent for 48h (ghosting penalty).`;
+          if (ghoster && !ghoster.demo && state.U[ghoster.id]) {
+            state.U[ghoster.id].banned = true;
+          }
+        }
+        m.end = reason;
+        changed = true;
+      }
+    });
+    if (changed) save();
+  }
+
+  // Reusable UI Render Helpers
+  function renderChips(key, items, isRed) {
+    const selected = D[key] || [];
+    return `<div class="chips">${items.map(item => {
+      const active = selected.includes(item);
+      const cls = active ? (isRed ? 'on-red' : 'on') : '';
+      return `<button type="button" data-chip="${key}" data-val="${esc(item)}" class="${cls}">${esc(item)}</button>`;
+    }).join('')}</div>`;
+  }
+
+  function renderConvMatrix(key, title) {
+    const current = D[key] || {};
+    return `
+      <h3>${title}</h3>
+      <div class="panel" style="padding:6px 12px">
+        ${CONV_TOPICS.map(t => {
+          const val = current[t.key] || 'Prefer';
+          return `
+            <div class="pref-row">
+              <span>${esc(t.label)}</span>
+              <div class="seg">
+                <button type="button" data-conv="${key}" data-topic="${t.key}" data-cval="Prefer" class="${val === 'Prefer' ? 'p-on' : ''}">Prefer</button>
+                <button type="button" data-conv="${key}" data-topic="${t.key}" data-cval="Avoid" class="${val === 'Avoid' ? 'a-on' : ''}">Avoid</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderProfileActivity() {
+    return `
+      <div class="activity-grid">
+        <div><small>Incoming interests</small><b>${totalLoad(state.uid)}/${MAX_LIMIT}</b></div>
+        <div><small>Active matches</small><b>${activeMatchesCount(state.uid)}</b></div>
+        <div><small>Pending likes</small><b>${pendingLikesCount(state.uid)}</b></div>
+      </div>
+      <p><small>${isHiddenByCap(state.uid) ? 'Your profile is temporarily hidden while your 5 incoming-interest slots are full.' : 'Your profile is visible in discovery.'}</small></p>
+    `;
+  }
+
+  function renderProfileForm(isNew) {
+    const bioErr = validateBio(D.about);
+    const skipVerify = D.verifyMethod === 'Skip for now (Unverified badge)';
+    return `
+      ${isNew ? `
+        <div class="panel" style="border-color:var(--ac)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+            <div>
+              <b>⚡ Test Mode: Auto-fill &amp; Skip</b><br>
+              <small>Populate profile &amp; photos immediately.</small>
+            </div>
+            <button type="button" class="rules-pill" data-a="autofill_skip">Skip &amp; Go</button>
+          </div>
+        </div>
+
+        <h3>1. Basic Info</h3>
+        <input data-f="name" placeholder="First name" aria-label="First name" value="${esc(D.name)}">
+        <input data-f="age" type="number" min="18" max="99" placeholder="Age (18+)" aria-label="Age" value="${esc(D.age)}">
+        <select data-f="sex" aria-label="Sex">
+          <option value="">I am…</option>
+          <option value="f" ${D.sex === 'f' ? 'selected' : ''}>Female</option>
+          <option value="m" ${D.sex === 'm' ? 'selected' : ''}>Male</option>
+        </select>
+        <small>Name, age, and sex cannot be changed later.</small>
+      ` : ''}
+
+      <h3>Identity Verification / Confirmation</h3>
+      <div class="panel">
+        <small>Confirm you are a real person to prevent bots and fake profiles.</small>
+        <select data-f="verifyMethod" aria-label="Identity Verification Method">
+          <option value="Live Selfie Liveness Check" ${D.verifyMethod === 'Live Selfie Liveness Check' ? 'selected' : ''}>Live Selfie Liveness Check</option>
+          <option value="Government ID / Passport Verification" ${D.verifyMethod === 'Government ID / Passport Verification' ? 'selected' : ''}>Government ID / Passport Verification</option>
+          <option value="Skip for now (Unverified badge)" ${D.verifyMethod === 'Skip for now (Unverified badge)' ? 'selected' : ''}>Skip for now (Unverified badge)</option>
+        </select>
+        ${skipVerify ? `
+          <small style="display:block;margin-top:4px">Your profile will display an <b>Unverified</b> badge until confirmed.</small>
+        ` : `
+          <input type="file" accept="image/*" capture="user" id="verifyUpload" aria-label="Upload verification photo">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px">
+            <span style="font-size:13px">${D.verifyConfirmed ? '<b style="color:var(--ok)">✓ Identity Confirmed</b>' : '<small>Upload photo or confirm below</small>'}</span>
+            <button type="button" class="rules-pill" style="border-color:var(--ok);color:var(--ok)" data-a="confirm_id">${D.verifyConfirmed ? 'Confirmed ✓' : 'Confirm Now'}</button>
+          </div>
+        `}
+      </div>
+
+      <h3>Reason for being here</h3>
+      <select data-f="reason" aria-label="Reason for being here">
+        ${REASONS.map(r => `<option ${D.reason === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+      </select>
+
+      <h3>Bio</h3>
+      <div class="rule-banner">⚠️ <b>Rule:</b> Spreading your social media accounts or hatred is forbidden.</div>
+      ${bioErr ? `<div class="warn-banner">${esc(bioErr)}</div>` : ''}
+      <textarea data-f="about" placeholder="Write honestly about yourself…" aria-label="Bio">${esc(D.about)}</textarea>
+
+      <h3>Photos (up to 2)</h3>
+      <input type="file" accept="image/*" multiple id="photoFiles" aria-label="Upload photos">
+      <div class="row">
+        ${(D.photos || []).map(u => `<img src="${safeImg(u)}" alt="Profile photo" style="width:48%;border-radius:12px;aspect-ratio:4/5;object-fit:cover">`).join('')}
+      </div>
+      ${!(D.photos || []).length ? `<button type="button" class="ghost" data-a="use_demo_photo">Use generated avatar photo (for quick testing)</button>` : ''}
+
+      <h3>Work &amp; Passion</h3>
+      <input data-f="curJob" placeholder="Current job" aria-label="Current job" value="${esc(D.curJob)}">
+      <input data-f="dreamJob" placeholder="Dream job" aria-label="Dream job" value="${esc(D.dreamJob)}">
+      <input data-f="passion" placeholder="Real passion" aria-label="Real passion" value="${esc(D.passion)}">
+
+      <h3>Worldview</h3>
+      <label><small>Religion / Belief</small>
+        <select data-f="religion" aria-label="Religion">
+          ${RELIGIONS.map(r => `<option ${D.religion === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}
+        </select>
+      </label>
+
+      <label><small>Diet / Veganism</small>
+        <select data-f="diet" aria-label="Diet or Veganism">
+          ${DIETS.map(v => `<option ${D.diet === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+        </select>
+      </label>
+
+      <h3>I enjoy conversing about</h3>
+      ${renderChips('talkT', TOPICS, false)}
+
+      <h3>I want to know about your</h3>
+      ${renderChips('knowT', TOPICS, false)}
+
+      <h3>Green flags I look for</h3>
+      ${renderChips('green', TRAIT_FLAGS, false)}
+
+      <h3>Red flags I avoid</h3>
+      ${renderChips('red', TRAIT_FLAGS, true)}
+
+      <h3>My own traits (honestly)</h3>
+      ${renderChips('mine', TRAIT_FLAGS, false)}
+
+      <h3>My own red flags (honestly)</h3>
+      ${renderChips('flaws', TRAIT_FLAGS, true)}
+
+      ${renderConvMatrix('firstConv', 'First conversation — Prefer / Avoid')}
+      ${renderConvMatrix('genConv', 'Conversations in general — Prefer / Avoid')}
+
+      <h3>When to ask out</h3>
+      <select data-f="when" aria-label="When to ask out">
+        ${WHEN_ASK_OUT.map(w => `<option ${D.when === w ? 'selected' : ''}>${esc(w)}</option>`).join('')}
+      </select>
+    `;
+  }
+
+  function renderUserCard(o, isInteractive) {
+    const pics = (o.photos && o.photos.length) ? o.photos : [makeAvatar(o.name, 30, 1)];
+    const fc = o.firstConv || {};
+    const gc = o.genConv || {};
+    const isVer = Boolean(o.verified || o.verifyConfirmed);
+    const fmtConv = c => CONV_TOPICS.map(t => `${t.label}: <b>${esc(c[t.key] || 'Prefer')}</b>`).join(' · ');
+
+    return `
+      <div class="card" ${isInteractive ? `id="card" data-id="${esc(o.id)}"` : ''}>
+        <img src="${safeImg(pics[photoIndex % pics.length])}" alt="Photo of ${esc(o.name)}">
+        <section>
+          <h2>
+            ${esc(o.name)}, ${esc(o.age)}
+            ${o.dist ? `<small style="font-family:Barlow,sans-serif;font-size:14px;text-transform:none"> · ${o.dist} km</small>` : ''}
+            ${isVer ? '<span class="tag ver">✓ Verified</span>' : '<span class="tag">Unverified</span>'}
+            ${o.demo ? '<span class="tag demo">Demo</span>' : ''}
+          </h2>
+          <div style="margin:4px 0 8px">
+            <span class="tag">${esc(o.reason || 'Long-term Romance')}</span>
+            <span class="tag">${esc(o.religion || 'Secular')}</span>
+            <span class="tag">${esc(o.diet || 'Omnivore')}</span>
+          </div>
+          <p>${esc(o.about)}</p>
+          <p><small>
+            <b>Current job:</b> ${esc(o.curJob || '—')} ·
+            <b>Dream job:</b> ${esc(o.dreamJob || '—')}<br>
+            <b>Real passion:</b> ${esc(o.passion || '—')}
+          </small></p>
+          <p><small>
+            <b>Ask out:</b> ${esc(o.when)}<br>
+            <b>First chat:</b> ${fmtConv(fc)}<br>
+            <b>In general:</b> ${fmtConv(gc)}
+          </small></p>
+          <p>
+            <b>Enjoys conversing about:</b> ${esc((o.talkT || []).join(', ') || '—')}<br>
+            <b>Wants to know your:</b> ${esc((o.knowT || []).join(', ') || '—')}
+          </p>
+          <p>
+            ${(o.mine || []).map(x => `<span class="tag g">✓ ${esc(x)}</span>`).join('')}
+            ${(o.flaws || []).map(x => `<span class="tag r">⚠ ${esc(x)}</span>`).join('')}
+          </p>
+        </section>
+      </div>
+    `;
+  }
+
+  // Step 5 Modal: "Before you swipe" + Modes + Search Preferences
+  function renderRulesAndPrefsModal() {
+    if (!state.showRulesModal) return '';
+    const sp = state.searchPrefs;
+    return `
+      <div class="modal-overlay" role="dialog" aria-modal="true" aria-label="Before you swipe">
+        <div class="modal-card">
+          <div style="display:flex;gap:6px;margin-bottom:10px">
+            <button type="button" style="flex:1" class="${state.rulesTab === 'rules' ? 'go' : 'ghost'}" style="margin:0" data-a="modal_tab" data-mtab="rules">Before you swipe</button>
+            <button type="button" style="flex:1" class="${state.rulesTab === 'prefs' ? 'go' : 'ghost'}" style="margin:0" data-a="modal_tab" data-mtab="prefs">Search Preferences</button>
+          </div>
+
+          ${state.rulesTab === 'rules' ? `
+            <h2>Before you swipe</h2>
+            <div class="rule-row">
+              <b>5-Match &amp; Like Visibility Cap</b>
+              Pending incoming likes and active matches share 5 total slots. A mutual match replaces the pending like; it does not count twice. At 5 total, your profile is hidden until a slot opens.
+            </div>
+            <div class="rule-row">
+              <b>48-Hour Silence &amp; Conduct Penalties</b>
+              Silence for 48h in a match leads to automatic unmatch. Ghosting, or doing what a match has requested to avoid, carries account penalties.
+            </div>
+
+            <h3>Standard Modes</h3>
+            <div class="rule-row">
+              <b>Swipe Mode</b> A classic one-by-one card deck.
+            </div>
+            <div class="rule-row">
+              <b>Compatibility Mode</b> Profiles ranked based on your specific preferences &amp; flags.
+            </div>
+            <div class="rule-row">
+              <b>Visibility Mode</b> See the entire userbase who toggled this on in a multi-user scrollable grid.
+            </div>
+            <div class="rule-row">
+              <b>Blind Date</b> Random chance at an instant match without photos first.
+            </div>
+
+            <h3>Premium Modes</h3>
+            <div class="rule-row">
+              <b>AI Swiper</b> AI likes and abstains for you once you teach it your preferences.
+            </div>
+            <div class="rule-row">
+              <b>AI Matchmaker</b> AI bridges people who talked to it about their wishes.
+            </div>
+            <div class="rule-row">
+              <b>Speed Dating</b> Fast, timed 3-minute matching rounds.
+            </div>
+
+            <button type="button" class="go" data-a="modal_tab" data-mtab="prefs">Next: Set Search Preferences →</button>
+          ` : `
+            <h2>Search Preferences</h2>
+            <p><small>Choose who appears in your discovery modes.</small></p>
+            <div class="panel">
+              <label>
+                <b>Age Range: ${sp.minAge} – ${sp.maxAge}</b>
+                <div class="row">
+                  <div>
+                    <small>Min age (${sp.minAge})</small>
+                    <input type="range" min="18" max="80" value="${sp.minAge}" data-sp="minAge">
+                  </div>
+                  <div>
+                    <small>Max age (${sp.maxAge})</small>
+                    <input type="range" min="18" max="80" value="${sp.maxAge}" data-sp="maxAge">
+                  </div>
+                </div>
+              </label>
+              <label style="margin-top:14px">
+                <b>Maximum Distance: ${sp.maxKm} km</b>
+                <input type="range" min="2" max="200" value="${sp.maxKm}" data-sp="maxKm">
+              </label>
+            </div>
+            <button type="button" class="go" data-a="close_modal">Start Using Honesty</button>
+          `}
+        </div>
+      </div>
+    `;
+  }
+
+  // Main Render Function
+  function render() {
+    const app = $('#app');
+    if (!app) return;
+    app.className = activeChatId ? 'in-chat' : '';
+
+    // 1. Page 1: Title, Subtitle, Optional Loading Spinner, Phone Verification
+    if (state.step === 'phone') {
+      const q = (state.countryQuery || '').trim().toLowerCase();
+      const filteredCountries = COUNTRIES.filter(c =>
+        c.name.toLowerCase().includes(q) || c.code.includes(q)
+      );
+
+      app.innerHTML = `
+        <h1>Honesty</h1>
+        <div class="tagline">Fixing the dating world.</div>
+
+        ${state.booting ? `
+          <div class="panel" style="text-align:center">
+            <div class="spinner"></div>
+            <small>Connecting to Honesty…</small>
+          </div>
+        ` : `
+          <div class="panel">
+            <h3>Step 1 · Enter your phone number</h3>
+            <small>Search country by name or dialing code (e.g. Israel or +972)</small>
+            <input data-p="countryQuery" placeholder="Search country name or +code…" value="${esc(state.countryQuery)}">
+            <div class="country-list" role="listbox" aria-label="Select country">
+              ${filteredCountries.map(c => {
+                const isSel = state.selectedCountry && state.selectedCountry.name === c.name;
+                return `
+                  <button type="button" class="country-opt ${isSel ? 'selected' : ''}" data-a="pick_country" data-cname="${esc(c.name)}">
+                    <span>${c.flag} ${esc(c.name)}</span>
+                    <b>${esc(c.code)}</b>
+                  </button>
+                `;
+              }).join('') || '<div style="padding:10px;font-size:13px;color:var(--mute)">No matching country</div>'}
+            </div>
+
+            <div class="row" style="margin-top:10px">
+              <input style="flex:0 0 88px;text-align:center;font-weight:700" value="${esc(state.selectedCountry.code)}" readonly aria-label="Country code">
+              <input type="tel" inputmode="numeric" data-p="phoneNumber" placeholder="Phone number" aria-label="Phone number" value="${esc(state.phoneNumber)}">
+            </div>
+
+            ${!state.codeSent ? `
+              <button type="button" class="go" data-a="send_sms">Send verification code</button>
+            ` : `
+              <div class="rule-banner" style="margin-top:12px">
+                SMS sent to <b>${esc(state.selectedCountry.code)} ${esc(state.phoneNumber)}</b>.<br>
+                <small>Demo SMS code: <b style="color:var(--ac)">${esc(state.expectedCode)}</b></small>
+              </div>
+              <h3>Step 2 · Enter 6-digit code</h3>
+              <input type="text" inputmode="numeric" maxlength="6" data-p="enteredCode" placeholder="000000" aria-label="Verification code" value="${esc(state.enteredCode)}" style="text-align:center;font-size:22px;letter-spacing:0.25em;font-weight:700">
+              <button type="button" class="go" data-a="verify_sms">Verify &amp; Continue</button>
+              <div class="row">
+                <button type="button" class="ghost" data-a="send_sms">Resend code</button>
+                <button type="button" class="ghost" data-a="reset_phone">Change number</button>
+              </div>
+            `}
+          </div>
+
+          <button type="button" class="speedrun-btn" data-a="speedrun">⚡ Test Mode: Speedrun</button>
+        `}
+      `;
+      return;
+    }
+
+    // 3. Step 4: Set Profile
+    if (state.step === 'profile' || !me()) {
+      app.innerHTML = `
+        <h2>4. Set Profile</h2>
+        ${renderProfileForm(true)}
+        <button type="button" class="go" data-a="create_profile">Complete Profile</button>
+        <button type="button" class="speedrun-btn" data-a="autofill_skip">⚡ Test Mode: Auto-fill &amp; Skip</button>
+      `;
+      return;
+    }
+
+    const user = me();
+    if (user.banned) {
+      app.innerHTML = `
+        <h1>Banned</h1>
+        <p>You left a match waiting past the 48-hour limit or violated conduct rules. Ghosting carries a ban on Honesty.</p>
+        <button type="button" class="ghost" data-a="reset_all">Reset Test Account</button>
+      `;
+      return;
+    }
+
+    const all = allUsers();
+
+    // 4. Active Match Chat Screen (Fixed Bottom Composer with Arrow)
+    if (activeChatId && state.M[activeChatId]) {
+      const m = state.M[activeChatId];
+      const other = all[m.a === state.uid ? m.b : m.a];
+      const hoursLeft = Math.max(0, Math.ceil((m.created + 2 * DAY_MS - now()) / 3600000));
+      const outcomeGiven = m['out_' + state.uid];
+      const chatMsgs = state.MSGS[activeChatId] || [];
+
+      app.innerHTML = `
+        <div class="top">
+          <button type="button" data-a="close_chat" aria-label="Back">←</button>
+          <img class="av" src="${safeImg(other.photos[0])}" alt="">
+          <div>
+            <b>${esc(other.name)}</b> ${other.demo ? '<span class="tag demo">Demo</span>' : ''}<br>
+            <small>${m.end ? 'Closed' : `48h timer active`}</small>
+          </div>
+          <span style="flex:1"></span>
+          <button type="button" data-a="toggle_menu" aria-label="Chat options">⋯</button>
+        </div>
+
+        ${chatMenuOpen ? `
+          <div class="menu">
+            <button type="button" data-a="open_report">Report conduct / violation</button>
+            <button type="button" data-a="unmatch">Unmatch</button>
+            ${outcomeGiven || m.end ? '' : hoursLeft > 0
+              ? `<button type="button" disabled>We met / Didn’t work (in ${hoursLeft}h)</button>`
+              : `<button type="button" data-a="outcome_met">We met</button>
+                 <button type="button" data-a="outcome_bad">It didn’t work</button>`
+            }
+          </div>
+        ` : ''}
+
+        <div id="log">
+          ${chatMsgs.length === 0 ? `<p style="text-align:center"><small>Say hello to ${esc(other.name)}. Remember their preferences: ${CONV_TOPICS.map(t => `${t.label} (${(other.firstConv || {})[t.key] || 'Prefer'})`).join(', ')}.</small></p>` : ''}
+          ${chatMsgs.map(msg => `<div class="msg ${msg.from === state.uid ? 'mine' : ''}">${esc(msg.text)}</div>`).join('')}
+        </div>
+
+        ${m.end ? `
+          <div class="panel" style="text-align:center"><small>${esc(m.end)}</small></div>
+        ` : reporting ? `
+          <div class="panel">
+            <textarea id="reportReason" placeholder="Describe what happened…"></textarea>
+            <div class="row">
+              <button type="button" class="ghost" style="margin:0" data-a="cancel_report">Cancel</button>
+              <button type="button" class="go" style="margin:0" data-a="submit_report">Submit Report</button>
+            </div>
+          </div>
+        ` : `
+          <div class="chat-composer">
+            <div class="chat-composer-inner">
+              <input id="chatInput" placeholder="Write a message…" aria-label="Message" autocomplete="off">
+              <button type="button" class="arrow-btn" data-a="send_msg" aria-label="Send message">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                  <polyline points="12 5 19 12 12 19"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+        `}
+      `;
+      window.scrollTo(0, document.body.scrollHeight);
+      return;
+    }
+
+    activeChatId = null;
+
+    // Preview My Profile Screen
+    if (previewProfile) {
+      app.innerHTML = `
+        <button type="button" class="ghost" style="width:auto;margin-bottom:10px" data-a="close_preview">← Back to Profile</button>
+        <p><small>This is exactly how others see your profile.</small></p>
+        ${renderUserCard({ ...user, id: state.uid }, false)}
+      `;
+      return;
+    }
+
+    // Main App Navigation & Views
+    const mode = state.searchPrefs.mode;
+    const candidates = getCandidates(false);
+    const currentPerson = candidates[0];
+
+    let bodyHtml = `
+      <div class="app-bar">
+        <span class="mini-logo">HONESTY</span>
+        <button type="button" class="rules-pill" data-a="open_rules">Rules &amp; Filters (${state.searchPrefs.minAge}–${state.searchPrefs.maxAge}y · ${state.searchPrefs.maxKm}km)</button>
+      </div>
+
+      <nav>
+        <button type="button" data-tab="find" class="${activeTab === 'find' ? 'on' : ''}">Discover</button>
+        <button type="button" data-tab="grid" class="${activeTab === 'grid' ? 'on' : ''}">Visibility</button>
+        <button type="button" data-tab="matches" class="${activeTab === 'matches' ? 'on' : ''}">Matches ${totalLoad(state.uid)}/${MAX_LIMIT}</button>
+        <button type="button" data-tab="me" class="${activeTab === 'me' ? 'on' : ''}">Profile</button>
+      </nav>
+    `;
+
+    if (activeTab === 'find') {
+      const modeButtons = [
+        ['swipe', 'Swipe', false],
+        ['compat', 'Compatibility', false],
+        ['blind', 'Blind Date', false],
+        ['ai_swiper', '★ AI Swiper', true],
+        ['ai_matchmaker', '★ AI Matchmaker', true],
+        ['speed_dating', '★ Speed Dating', true]
+      ];
+
+      bodyHtml += `
+        <div class="mode-bar" role="tablist" aria-label="Discovery modes">
+          ${modeButtons.map(([k, label, isPrem]) => `
+            <button type="button" data-mode="${k}" class="${mode === k ? 'on' : ''} ${isPrem ? 'prem' : ''}">${label}</button>
+          `).join('')}
+        </div>
+      `;
+
+      if (mode === 'blind') {
+        bodyHtml += `
+          <div class="panel" style="text-align:center">
+            <h2>Blind Date Mode</h2>
+            <p><small>No photos beforehand. Instant random match based on your age &amp; distance filters—talk first to discover each other.</small></p>
+            <button type="button" class="go" data-a="blind_match">Start Blind Date Match</button>
+          </div>
+        `;
+      } else if (mode === 'ai_swiper') {
+        bodyHtml += `
+          <div class="panel">
+            <h2>★ AI Swiper (Premium)</h2>
+            <p><small>Teach the AI what matters most to you, and it will like or pass candidates automatically on your behalf.</small></p>
+            <textarea data-p="aiWish" placeholder="Describe your ideal partner & dealbreakers…">${esc(state.aiWish)}</textarea>
+            <button type="button" class="go" data-a="run_ai_swiper">Teach &amp; Run AI Swiper</button>
+          </div>
+        `;
+      } else if (mode === 'ai_matchmaker') {
+        bodyHtml += `
+          <div class="panel">
+            <h2>★ AI Matchmaker (Premium)</h2>
+            <p><small>Tell the AI Matchmaker what you are genuinely looking for, and it bridges you with someone seeking the exact same thing.</small></p>
+            <textarea data-p="aiWish" placeholder="What kind of connection or life are you hoping to build?">${esc(state.aiWish)}</textarea>
+            <button type="button" class="go" data-a="run_ai_matchmaker">Find Bridged Match</button>
+          </div>
+        `;
+      } else if (mode === 'speed_dating') {
+        bodyHtml += `
+          <div class="panel" style="text-align:center">
+            <h2>★ Speed Dating (Premium)</h2>
+            <p><small>Fast 3-minute live conversation round with an available person nearby.</small></p>
+            <button type="button" class="go" data-a="run_speed_dating">Join Speed Dating Round</button>
+          </div>
+        `;
+      } else {
+        if (currentPerson) {
+          if (mode === 'compat') {
+            bodyHtml += `<div class="rule-banner" style="margin-bottom:8px">Compatibility Score: <b>${calcCompat(user, currentPerson)} pts</b> based on your flags &amp; preferences.</div>`;
+          }
+          bodyHtml += `
+            ${renderUserCard(currentPerson, true)}
+            <div class="round">
+              <button type="button" data-a="swipe_no" aria-label="Pass">✕</button>
+              <button type="button" class="y" data-a="swipe_yes" aria-label="Like">♥</button>
+            </div>
+            <p style="text-align:center"><small>Swipe card left/right or tap card to cycle photos.</small></p>
+          `;
+        } else {
+          bodyHtml += `
+            <div class="panel" style="text-align:center">
+              <p>No profiles match your current age/distance filters.</p>
+              <button type="button" class="go" data-a="open_prefs">Widen Age / Distance Filters</button>
+            </div>
+          `;
+        }
+      }
+    } else if (activeTab === 'grid') {
+      const visibleList = candidates.filter(o => o.demo || o.vis);
+      bodyHtml += `
+        <p><small>Visibility Mode: scrollable grid of everyone currently open to matches. ${user.vis ? 'You are shown here too.' : 'You are hidden here (enable in Profile).'}</small></p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          ${visibleList.map(o => `
+            <div class="card">
+              <img src="${safeImg(o.photos[0])}" alt="Photo of ${esc(o.name)}">
+              <section style="padding:10px">
+                <b>${esc(o.name)}, ${esc(o.age)}</b><br>
+                <small>${o.dist || 5} km · ${esc(o.reason)}</small>
+                <button type="button" class="go" style="padding:8px;font-size:14px;margin-top:8px" data-a="grid_like" data-id="${esc(o.id)}">♥ Like</button>
+              </section>
+            </div>
+          `).join('') || '<p>Nobody visible right now.</p>'}
+        </div>
+      `;
+    } else if (activeTab === 'matches') {
+      const myMatches = Object.values(state.M)
+        .filter(m => m.a === state.uid || m.b === state.uid)
+        .sort((a, b) => b.last - a.last);
+
+      bodyHtml += myMatches.map(m => {
+        const other = all[m.a === state.uid ? m.b : m.a];
+        return `
+          <button type="button" class="li" data-chat="${esc(m.id)}">
+            <img class="av" src="${safeImg(other.photos[0])}" alt="">
+            <span>
+              <b>${esc(other.name)}</b> ${other.demo ? '<span class="tag demo">Demo</span>' : ''}<br>
+              <small>${esc(m.end || (m.turn === state.uid ? 'Your turn to reply' : m.turn ? 'Waiting for reply' : 'New match — say hello'))}</small>
+            </span>
+          </button>
+        `;
+      }).join('') || '<div class="panel"><p>No matches yet. Like someone in Discover or Visibility mode.</p></div>';
+    } else if (activeTab === 'me') {
+      bodyHtml += `
+        <div class="row" style="margin-top:0">
+          <button type="button" class="go" style="margin-top:0" data-a="open_preview">Preview Profile</button>
+          <button type="button" class="ghost" style="margin-top:0" data-a="open_prefs">Search Filters</button>
+        </div>
+
+        <h3>Your Activity</h3>
+        <div class="panel">${renderProfileActivity()}</div>
+
+        <div class="panel">
+          <label><input type="checkbox" data-vis ${user.vis ? 'checked' : ''}>Show me in Visibility Mode</label>
+        </div>
+
+        <h3>Edit Profile &amp; Preferences</h3>
+        ${renderProfileForm(false)}
+        <button type="button" class="go" data-a="save_profile">Save Profile &amp; Preferences</button>
+
+        <h3>Testing Controls</h3>
+        <div class="panel">
+          <label><input type="checkbox" data-test ${state.testMode ? 'checked' : ''}>Test mode: demo users always like you back</label>
+          <div class="row">
+            <button type="button" class="ghost" data-a="skip_day">Advance +24h (Test 48h rule)</button>
+            <button type="button" class="ghost" data-a="reset_all">Reset App</button>
+          </div>
+        </div>
+      `;
+    }
+
+    app.innerHTML = bodyHtml + renderRulesAndPrefsModal();
+    attachCardSwipeHandlers();
+  }
+
+  function attachCardSwipeHandlers() {
+    const cardEl = $('#card');
+    if (!cardEl) return;
+    let startX = null;
+    let deltaX = 0;
+
+    cardEl.onpointerdown = e => {
+      startX = e.clientX;
+      deltaX = 0;
+      cardEl.setPointerCapture(e.pointerId);
+    };
+
+    cardEl.onpointermove = e => {
+      if (startX === null) return;
+      deltaX = e.clientX - startX;
+      cardEl.style.transform = `translateX(${deltaX}px) rotate(${deltaX / 22}deg)`;
+    };
+
+    cardEl.onpointerup = () => {
+      startX = null;
+      cardEl.style.transform = '';
+      if (Math.abs(deltaX) > 85) {
+        performSwipe(deltaX > 0);
+      } else if (Math.abs(deltaX) < 6) {
+        photoIndex++;
+        render();
+      }
+    };
+
+    cardEl.onpointercancel = () => {
+      startX = null;
+      cardEl.style.transform = '';
+    };
+  }
+
+  // Actions
+  function performSwipe(liked, explicitId) {
+    const cardEl = $('#card');
+    const targetId = explicitId || (cardEl && cardEl.dataset.id);
+    const other = allUsers()[targetId];
+    if (!other) return;
+
+    if (liked && totalLoad(targetId) >= MAX_LIMIT) {
+      toast('This person has reached the limit of 5 incoming likes and matches.');
+      return;
+    }
+
+    photoIndex = 0;
+    state.SW[state.uid + '_' + targetId] = {
+      from: state.uid,
+      to: targetId,
+      like: liked,
+      t: now()
+    };
+
+    if (liked) {
+      const reciprocated = other.demo
+        ? (other.likesBack || state.testMode)
+        : Boolean(state.SW[targetId + '_' + state.uid] && state.SW[targetId + '_' + state.uid].like);
+
+      if (reciprocated && (other.demo || activeMatchesCount(targetId) < MAX_LIMIT)) {
+        const mId = pairId(state.uid, targetId);
+        state.M[mId] = {
+          id: mId,
+          a: state.uid,
+          b: targetId,
+          created: now(),
+          last: now(),
+          turn: null,
+          end: null
+        };
+        toast(`It’s a match with ${other.name}!`);
+      }
+    }
+
+    save();
+    render();
+  }
+
+  function createInstantMatch(other, introNote) {
+    if (totalLoad(state.uid) >= MAX_LIMIT || totalLoad(other.id) >= MAX_LIMIT) {
+      toast('A participant has reached the limit of 5 incoming likes and matches.');
+      return;
+    }
+    const mId = pairId(state.uid, other.id);
+    state.SW[state.uid + '_' + other.id] = { from: state.uid, to: other.id, like: true, t: now() };
+    state.M[mId] = {
+      id: mId,
+      a: state.uid,
+      b: other.id,
+      created: now(),
+      last: now(),
+      turn: state.uid,
+      end: null
+    };
+    state.MSGS[mId] = [{
+      from: other.id,
+      t: now(),
+      text: introNote
+    }];
+    activeTab = 'matches';
+    activeChatId = mId;
+    save();
+    render();
+  }
+
+  function sendMessage() {
+    const input = $('#chatInput');
+    const text = input ? input.value.trim() : '';
+    const m = state.M[activeChatId];
+    if (!text || !m || m.end) return;
+
+    const otherId = m.a === state.uid ? m.b : m.a;
+    const other = allUsers()[otherId];
+    const mId = activeChatId;
+
+    // Gentle conduct check if match marked something "Avoid"
+    if (other.firstConv && other.firstConv.sarcasm === 'Avoid' && /\/s\b|yeah right|sure thing/i.test(text)) {
+      toast('Heads up: ' + other.name + ' prefers to avoid sarcasm.');
+    }
+
+    if (!state.MSGS[mId]) state.MSGS[mId] = [];
+    state.MSGS[mId].push({ from: state.uid, t: now(), text });
+    m.last = now();
+    m.turn = otherId;
+    input.value = '';
+    save();
+    render();
+
+    if (other && other.demo && !other.ghosts) {
+      setTimeout(() => {
+        const matchObj = state.M[mId];
+        if (!matchObj || matchObj.end) return;
+        const reply = DEMO_REPLIES[(state.MSGS[mId].length) % DEMO_REPLIES.length];
+        state.MSGS[mId].push({ from: otherId, t: now() + 1, text: reply });
+        matchObj.last = now();
+        matchObj.turn = state.uid;
+        save();
+        if (activeChatId === mId) render();
+      }, 750);
+    }
+  }
+
+  // Event Listeners
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.p) {
+      state[t.dataset.p] = t.value;
+      if (t.dataset.p === 'countryQuery') render();
+    } else if (t.dataset.f) {
+      D[t.dataset.f] = t.value;
+      if (t.dataset.f === 'about' || t.dataset.f === 'verifyMethod') render();
+    } else if (t.dataset.sp) {
+      const k = t.dataset.sp;
+      state.searchPrefs[k] = Number(t.value);
+      if (state.searchPrefs.minAge > state.searchPrefs.maxAge) {
+        if (k === 'minAge') state.searchPrefs.maxAge = state.searchPrefs.minAge;
+        else state.searchPrefs.minAge = state.searchPrefs.maxAge;
+      }
+      save();
+      render();
+    }
+  });
+
+  document.addEventListener('change', async e => {
+    const t = e.target;
+    if (t.dataset.vis !== undefined) {
+      if (me()) me().vis = t.checked;
+      save();
+      return;
+    }
+    if (t.dataset.test !== undefined) {
+      state.testMode = t.checked;
+      save();
+      return;
+    }
+    if (t.id === 'verifyUpload' && t.files && t.files.length) {
+      D.verifyConfirmed = true;
+      toast('Identity confirmation captured.');
+      render();
+      return;
+    }
+    if (t.id === 'photoFiles' && t.files) {
+      const out = [];
+      for (const file of Array.from(t.files).slice(0, 2)) {
+        try {
+          const bmp = await createImageBitmap(file);
+          const scale = Math.min(1, 420 / bmp.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(bmp.width * scale);
+          canvas.height = Math.round(bmp.height * scale);
+          canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+          out.push(canvas.toDataURL('image/jpeg', 0.65));
+        } catch (err) {
+          toast('Could not process one of the images.');
+        }
+      }
+      if (out.length) {
+        D.photos = out;
+        render();
+      }
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target && e.target.id === 'chatInput') {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+
+    const { a, tab, mode, chip, val, conv, topic, cval, chat, id, cname, mtab } = btn.dataset;
+
+    if (chip) {
+      const arr = D[chip] || (D[chip] = []);
+      const idx = arr.indexOf(val);
+      if (idx < 0) arr.push(val);
+      else arr.splice(idx, 1);
+      render();
+      return;
+    }
+
+    if (conv) {
+      if (!D[conv]) D[conv] = {};
+      D[conv][topic] = cval;
+      render();
+      return;
+    }
+
+    if (a !== 'toggle_menu') chatMenuOpen = false;
+
+    if (tab) {
+      activeChatId = null;
+      previewProfile = false;
+      activeTab = tab;
+      if (tab === 'me' && me()) D = copyProfileToDraft(me());
+      render();
+      return;
+    }
+
+    if (mode) {
+      state.searchPrefs.mode = mode;
+      save();
+      render();
+      return;
+    }
+
+    if (chat) {
+      activeTab = 'matches';
+      activeChatId = chat;
+      reporting = false;
+      render();
+      return;
+    }
+
+    if (a === 'pick_country') {
+      const found = COUNTRIES.find(c => c.name === cname);
+      if (found) state.selectedCountry = found;
+      render();
+      return;
+    }
+
+    if (a === 'send_sms') {
+      const digits = (state.phoneNumber || '').replace(/\D/g, '');
+      if (digits.length < 6) {
+        toast('Please enter a valid phone number.');
+        return;
+      }
+      state.expectedCode = String(Math.floor(100000 + Math.random() * 900000));
+      state.codeSent = true;
+      state.enteredCode = '';
+      save();
+      toast('SMS code sent: ' + state.expectedCode, 6000);
+      render();
+      return;
+    }
+
+    if (a === 'reset_phone') {
+      state.codeSent = false;
+      state.enteredCode = '';
+      save();
+      render();
+      return;
+    }
+
+    if (a === 'verify_sms') {
+      if ((state.enteredCode || '').trim() !== state.expectedCode) {
+        toast('Incorrect 6-digit code.');
+        return;
+      }
+      state.phoneVerified = true;
+      state.step = 'profile';
+      save();
+      render();      return;
+    }
+
+    if (a === 'speedrun') {
+      runSpeedrun();
+      return;
+    }
+
+    if (a === 'goto_profile') {
+      state.step = 'profile';
+      save();
+      render();
+      return;
+    }
+
+    if (a === 'autofill_skip') {
+      runSpeedrun();
+      return;
+    }
+
+    if (a === 'confirm_id') {
+      D.verifyConfirmed = true;
+      toast('Identity confirmed!');
+      render();
+      return;
+    }
+
+    if (a === 'use_demo_photo') {
+      D.photos = [makeAvatar(D.name || 'You', 28, 1)];
+      render();
+      return;
+    }
+
+    if (a === 'create_profile') {
+      if (!D.sex || !D.name.trim()) {
+        toast('Please enter your first name and select Female or Male.');
+        return;
+      }
+      if (!(+D.age >= 18)) {
+        toast('Honesty is for adults 18 and over.');
+        return;
+      }
+      const bioErr = validateBio(D.about);
+      if (bioErr) {
+        toast(bioErr);
+        return;
+      }
+      if (!D.photos.length) {
+        D.photos = [makeAvatar(D.name.trim(), 28, 1)];
+      }
+      const verified = D.verifyMethod !== 'Skip for now (Unverified badge)' && Boolean(D.verifyConfirmed);
+      state.U[state.uid] = {
+        id: state.uid,
+        sex: D.sex,
+        verified,
+        name: D.name.trim(),
+        age: +D.age,
+        ...Object.fromEntries(PROFILE_FIELDS.map(k => [k, JSON.parse(JSON.stringify(D[k]))])),
+        vis: true,
+        banned: false,
+        met: 0,
+        bad: 0,
+        created: now()
+      };
+      state.step = 'app';
+      state.showRulesModal = true;
+      state.rulesTab = 'rules';
+      save();
+      render();
+      return;
+    }
+
+    if (a === 'save_profile') {
+      const bioErr = validateBio(D.about);
+      if (bioErr) {
+        toast(bioErr);
+        return;
+      }
+      const verified = D.verifyMethod !== 'Skip for now (Unverified badge)' && Boolean(D.verifyConfirmed);
+      Object.assign(state.U[state.uid], {
+        ...Object.fromEntries(PROFILE_FIELDS.map(k => [k, JSON.parse(JSON.stringify(D[k]))])),
+        verified
+      });
+      save();
+      toast('Profile & preferences saved.');
+      render();
+      return;
+    }
+
+    if (a === 'modal_tab') {
+      state.rulesTab = mtab;
+      render();
+      return;
+    }
+
+    if (a === 'close_modal') {
+      state.showRulesModal = false;
+      save();
+      render();
+      return;
+    }
+
+    if (a === 'open_rules') {
+      state.showRulesModal = true;
+      state.rulesTab = 'rules';
+      render();
+      return;
+    }
+
+    if (a === 'open_prefs') {
+      state.showRulesModal = true;
+      state.rulesTab = 'prefs';
+      render();
+      return;
+    }
+
+    if (a === 'swipe_yes' || a === 'swipe_no') {
+      performSwipe(a === 'swipe_yes');
+      return;
+    }
+
+    if (a === 'grid_like') {
+      performSwipe(true, id);
+      return;
+    }
+
+    if (a === 'blind_match') {
+      const list = getCandidates(false);
+      if (!list.length) return toast('No candidates within your current age/km range.');
+      const pick = list[Math.floor(Math.random() * list.length)];
+      createInstantMatch(pick, `Blind Date matched us! I’m ${pick.name}, ${pick.age}. Nice to meet you.`);
+      return;
+    }
+
+    if (a === 'run_ai_swiper') {
+      const list = getCandidates(false);
+      if (!list.length) return toast('No candidates available.');
+      const best = list.slice().sort((a, b) => calcCompat(me(), b) - calcCompat(me(), a))[0];
+      toast(`AI Swiper liked ${best.name} (${best.curJob}) for you!`);
+      performSwipe(true, best.id);
+      return;
+    }
+
+    if (a === 'run_ai_matchmaker') {
+      const list = getCandidates(false);
+      if (!list.length) return toast('No candidates available.');
+      const best = list.slice().sort((a, b) => calcCompat(me(), b) - calcCompat(me(), a))[0];
+      createInstantMatch(best, `AI Matchmaker bridged us based on what we shared! Hi, I’m ${best.name}.`);
+      return;
+    }
+
+    if (a === 'run_speed_dating') {
+      const list = getCandidates(false);
+      if (!list.length) return toast('No candidates available.');
+      const pick = list[0];
+      createInstantMatch(pick, `⚡ Speed Dating round started! You have 3 minutes—what’s something honest about your week?`);
+      return;
+    }
+
+    if (a === 'open_preview') {
+      previewProfile = true;
+      render();
+      return;
+    }
+
+    if (a === 'close_preview') {
+      previewProfile = false;
+      render();
+      return;
+    }
+
+    if (a === 'close_chat') {
+      activeChatId = null;
+      reporting = false;
+      render();
+      return;
+    }
+
+    if (a === 'toggle_menu') {
+      chatMenuOpen = !chatMenuOpen;
+      render();
+      return;
+    }
+
+    if (a === 'open_report') {
+      reporting = true;
+      render();
+      return;
+    }
+
+    if (a === 'cancel_report') {
+      reporting = false;
+      render();
+      return;
+    }
+
+    if (a === 'submit_report') {
+      state.M[activeChatId].end = 'You reported this match for conduct violation.';
+      activeChatId = null;
+      reporting = false;
+      save();
+      toast('Report submitted.');
+      render();
+      return;
+    }
+
+    if (a === 'unmatch') {
+      state.M[activeChatId].end = 'Unmatched.';
+      activeChatId = null;
+      save();
+      render();
+      return;
+    }
+
+    if (a === 'outcome_met' || a === 'outcome_bad') {
+      const key = a === 'outcome_met' ? 'met' : 'bad';
+      me()[key] = (me()[key] || 0) + 1;
+      state.M[activeChatId]['out_' + state.uid] = key;
+      state.M[activeChatId].end = key === 'met' ? 'You met in person.' : 'It didn’t work out.';
+      activeChatId = null;
+      save();
+      render();
+      return;
+    }
+
+    if (a === 'send_msg') {
+      sendMessage();
+      return;
+    }
+
+    if (a === 'skip_day') {
+      state.timeOffset = (state.timeOffset || 0) + DAY_MS;
+      checkExpirations();
+      save();
+      toast('Simulated +24 hours.');
+      render();
+      return;
+    }
+
+    if (a === 'reset_all') {
+      state = createDefaultState();
+      state.booting = false;
+      D = emptyDraft();
+      activeTab = 'find';
+      activeChatId = null;
+      save();
+      render();
+    }
+  });
+
+  // Boot sequence: brief loading state -> ready
+  if (me() && state.step === 'app') {
+    D = copyProfileToDraft(me());
+  }
+
+  checkExpirations();
+  render();
+
+  setTimeout(() => {
+    state.booting = false;
+    render();
+  }, 350);
+})();
+</script>
+<script>
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  }
+</script>
+</body>
+</html>
