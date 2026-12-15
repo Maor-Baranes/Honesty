@@ -6,7 +6,7 @@ Honesty is packaged as one standalone app with three ways to test it:
 - **Standalone HTML:** open or download [Honesty.html](./Honesty.html). It runs in a browser without installing anything.
 - **Android APK:** download the latest `app-debug.apk` from the repository's [Releases](https://github.com/Maor-Baranes/Honesty/releases). Install it on an Android phone. If Android asks, allow installation from that browser/file manager.
 
-All three use the same `index.html` app. Each tester's data stays on their own device/browser using local storage. There is no backend, account server, external database, or shared data between testers.
+All three currently run in independent local-demo mode. Each tester's data stays on their own device/browser using local storage; testers do not yet share accounts or interact with one another. An initial Flask + SQLAlchemy backend is being developed separately in [backend/](./backend/). It is not deployed or connected to the app yet.
 
 ## What's in the demo
 
@@ -31,3 +31,8 @@ The repository builds an installable debug APK automatically after changes are p
 3. The APK is saved to `output\\Honesty-debug.apk`.
 
 The GitHub Actions workflow also publishes the APK to Releases and deploys the website to GitHub Pages.
+
+
+## Backend development
+
+The `backend/` directory contains the initial Flask API, SQLAlchemy models, local SQLite setup, PostgreSQL support, and automated tests. See [backend/README.md](./backend/README.md) for setup and API endpoints. GitHub Actions runs the backend tests. A public API host and frontend integration are still required before real users can interact.
