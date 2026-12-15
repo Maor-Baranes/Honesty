@@ -26,7 +26,7 @@ Health check: `http://127.0.0.1:5000/api/health`.
 - `PUT /api/me/profile` — update profile
 - `GET /api/discover` — profiles not yet swiped, excluding full profiles
 - `POST /api/interactions` — `{ "target_id": 12, "action": "like" | "pass" }`
-- `GET /api/matches` — active matches; expires conversations after 48 hours of inactivity
+- `GET /api/likes/incoming` — pending incoming likes\n- `GET /api/matches` — active matches; expires conversations after 48 hours of inactivity
 - `GET /api/matches/:id/messages` — retrieve messages
 - `POST /api/matches/:id/messages` — send a message
 - `POST /api/matches/:id/end` — unmatch
