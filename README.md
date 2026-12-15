@@ -31,7 +31,7 @@ The API seeds four profiles: Alex, Maya, Daniel and Noa. Use the account picker 
 - Likes and passes
 - Mutual likes create matches
 - A maximum of five active incoming interests per user (pending likes + active matches; a match is counted once)
-- Prefer / Avoid preference storage
+- Match-level Prefer / Avoid preference controls
 - Match chat
 - 48-hour inactivity expiration checked when a match or its messages are accessed
 - Block and report endpoints
