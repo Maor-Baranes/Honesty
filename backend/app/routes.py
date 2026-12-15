@@ -227,6 +227,35 @@ def interact():
         raise
 
 
+@api.get("/likes/incoming")
+@jwt_required()
+def incoming_likes():
+    user_id = int(get_jwt_identity())
+    likes = Swipe.query.filter_by(to_user_id=user_id, action="like").order_by(
+        Swipe.created_at.desc()
+    ).all()
+    results = []
+    for swipe in likes:
+        reciprocal = Swipe.query.filter_by(
+            from_user_id=user_id,
+            to_user_id=swipe.from_user_id,
+            action="like",
+        ).first()
+        low, high = sorted((user_id, swipe.from_user_id))
+        existing_match = Match.query.filter_by(
+            user_low_id=low, user_high_id=high
+        ).first()
+        if reciprocal or existing_match:
+            continue
+        results.append({
+            "swipe_id": swipe.id,
+            "created_at": as_utc(swipe.created_at).isoformat(),
+            "profile": serialize_profile(db.session.get(Profile, swipe.from_user_id)),
+        })
+    return jsonify({"likes": results, "incoming_interests": interest_load(user_id),
+                    "interest_limit": MAX_INTERESTS})
+
+
 @api.get("/matches")
 @jwt_required()
 def list_matches():
