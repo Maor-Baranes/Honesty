@@ -1457,7 +1457,6 @@
       state.SW[otherId + '_' + state.uid] = {from:otherId,to:state.uid,like:true,t:Date.parse(item.created_at)||now()};
     });
     state.M = {};
-    state.MSGS = {};
     apiMatches.forEach(m => {
       const otherId = String(m.other.id);
       const key = pairId(state.uid, otherId);
@@ -1468,10 +1467,11 @@
       const found = apiMatches.find(m => String(m.id) === String(apiActiveMatchId));
       if (found) activeChatId = pairId(state.uid, String(found.other.id));
     }
-    D = apiProfile.sex ? copyProfileToDraft(apiProfile) : Object.assign(emptyDraft(), apiProfile);
+    if (apiDraftUserId !== state.uid) { D = apiProfile.sex ? copyProfileToDraft(apiProfile) : Object.assign(emptyDraft(), apiProfile); apiDraftUserId = state.uid; }
   }
 
   let apiActiveMatchId = null;
+  let apiDraftUserId = null;
 
   async function apiRefreshAll() {
     await apiRefreshProfile();
