@@ -88,6 +88,28 @@ def health():
     return jsonify({"status": "ok", "service": "honesty-api"})
 
 
+
+@api.post("/auth/email")
+def email_only_auth():
+    """Temporary testing login: email is the sole identifier; not safe for public use."""
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    name = str(data.get("name", "")).strip()[:60]
+    if "@" not in email or len(email) > 254:
+        return jsonify({"error": "A valid email is required."}), 400
+    user = User.query.filter_by(email=email).first()
+    created = False
+    if not user:
+        import secrets
+        user = User(email=email)
+        user.set_password(secrets.token_urlsafe(48))
+        user.profile = Profile(name=name or "New member")
+        db.session.add(user)
+        db.session.commit()
+        created = True
+    token = create_access_token(identity=str(user.id))
+    return jsonify({"access_token": token, "user_id": user.id, "created": created})
+
 @api.post("/auth/register")
 def register():
     data = request.get_json(silent=True) or {}
