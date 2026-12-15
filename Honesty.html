@@ -1406,7 +1406,7 @@
     return Object.assign({
       id: String(p.id), name: p.name || 'Member', age: p.age || 18,
       about: p.bio || '', city: p.city || '', country: p.country || '',
-      photos: (p.photo_urls || []).filter(x => /^https?:\\/\\//i.test(x)),
+      photos: (p.photo_urls || []).filter(x => /^https?:\/\//i.test(x)),
       sex: d.sex || '', demo: false, verified: false, vis: true,
       reason: d.reason || 'Long-term Romance', religion: d.religion || 'Secular',
       diet: d.diet || 'Omnivore', curJob: d.curJob || '', dreamJob: d.dreamJob || '',
@@ -1491,7 +1491,7 @@
       <nav><button class="${apiTab === 'discover' ? 'on' : ''}" data-api="discover-tab">Discover</button><button class="${apiTab === 'matches' ? 'on' : ''}" data-api="matches-tab">Matches (${apiMatches.length})</button><button class="${apiTab === 'profile' ? 'on' : ''}" data-api="profile-tab">Profile</button></nav>
       ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
       ${apiTab === 'discover' ? (apiCandidates.length ? apiCandidates.map(p => {
-        const img = (p.photo_urls || []).find(x => /^https?:\\/\\//i.test(x));
+        const img = (p.photo_urls || []).find(x => /^https?:\/\//i.test(x));
         return '<div class="card"><img src="' + esc(img || '') + '" alt=""><section><h2>' + esc(p.name) + ', ' + esc(p.age) + '</h2><p>' + esc(p.bio || '') + '</p><small>' + esc(p.city || '') + '</small><div class="round"><button data-api="pass" data-id="' + p.id + '">✕</button><button class="y" data-api="like" data-id="' + p.id + '">♥</button></div></section></div>';
       }).join('') : '<div class="panel"><p>No profiles available right now.</p><button class="go" data-api="refresh-discover">Refresh</button></div>') : ''}
       ${apiTab === 'matches' ? (apiMatches.length ? apiMatches.map(m => '<button class="li" data-api="open-match" data-id="' + m.id + '"><span><b>' + esc(m.other?.name || 'Match') + '</b><br><small>Open conversation</small></span></button>').join('') : '<div class="panel">No matches yet.</div>') : ''}
