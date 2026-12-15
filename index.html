@@ -1463,10 +1463,6 @@
       const last = Date.parse(m.last_message_at) || now();
       state.M[key] = {id:key,apiId:m.id,a:state.uid,b:otherId,created:Date.parse(m.created_at)||last,last,turn:null,end:null};
     });
-    if (apiActiveMatchId) {
-      const found = apiMatches.find(m => String(m.id) === String(apiActiveMatchId));
-      if (found) activeChatId = pairId(state.uid, String(found.other.id));
-    }
     if (apiDraftUserId !== state.uid) { D = apiProfile.sex ? copyProfileToDraft(apiProfile) : Object.assign(emptyDraft(), apiProfile); apiDraftUserId = state.uid; }
   }
 
@@ -1794,6 +1790,7 @@
       <div class="app-bar">
         <span class="mini-logo">HONESTY</span>
         <button type="button" class="rules-pill" data-a="open_rules">Rules &amp; Filters (${state.searchPrefs.minAge}–${state.searchPrefs.maxAge}y · ${state.searchPrefs.maxKm}km)</button>
+        ${apiMode ? '<button type="button" class="rules-pill" data-api="logout">Log out</button>' : ''}
       </div>
 
       <nav>
