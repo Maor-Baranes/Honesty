@@ -42,8 +42,8 @@ class Match(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow)
     last_activity_at = db.Column(db.DateTime, default=utcnow)
     active = db.Column(db.Boolean, default=True)
-    preferences_a = db.Column(db.String(20), default="Neutral")
-    preferences_b = db.Column(db.String(20), default="Neutral")
+    preferences_a = db.Column(db.String(20), nullable=True)
+    preferences_b = db.Column(db.String(20), nullable=True)
 
 class Message(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -170,7 +170,7 @@ def matches(uid):
     for m in rows:
         expire_if_idle(m)
         if not m.active: continue
-        out.append({"id":m.id,"user":user_json(User.query.get(other_id(m,uid))),"last_activity_at":m.last_activity_at.isoformat()+"Z"})
+        out.append({"id":m.id,"user":user_json(User.query.get(other_id(m,uid))),"last_activity_at":m.last_activity_at.isoformat()+"Z","preference":m.preferences_a if m.user_a_id==uid else m.preferences_b})
     return jsonify(out)
 
 @app.get("/api/matches/<int:mid>/messages")
@@ -197,7 +197,7 @@ def set_preferences(mid):
     m=Match.query.get_or_404(mid); data=request.get_json(silent=True) or {}
     try: uid=int(data["user_id"]); value=data["value"]
     except (KeyError,TypeError,ValueError): return jsonify(error="user_id and value required"),400
-    if uid not in (m.user_a_id,m.user_b_id) or value not in ("Prefer","Avoid","Neutral"): return jsonify(error="Invalid preference"),400
+    if uid not in (m.user_a_id,m.user_b_id) or value not in ("Prefer","Avoid"): return jsonify(error="Preference must be Prefer or Avoid"),400
     if uid==m.user_a_id: m.preferences_a=value
     else: m.preferences_b=value
     db.session.commit(); return jsonify(ok=True)
