@@ -145,13 +145,15 @@ def interact():
     if Block.query.filter(or_(and_(Block.blocker_id==a,Block.blocked_id==b),and_(Block.blocker_id==b,Block.blocked_id==a))).first(): return jsonify(error="Interaction unavailable"),403
     existing=Interaction.query.filter_by(from_user_id=a,to_user_id=b).first()
     if existing: return jsonify(error="Already interacted"),409
-    if action=="like" and active_interest_count(b)>=MAX_INTERESTS:
+    reciprocal_like = Interaction.query.filter_by(from_user_id=b,to_user_id=a,action="like").first() if action=="like" else None
+    # A reciprocal like converts an already-counted incoming like into a match; it does not consume another slot.
+    if action=="like" and not reciprocal_like and active_interest_count(b)>=MAX_INTERESTS:
         return jsonify(error="This person has reached their five incoming interests limit"),409
     try:
         db.session.add(Interaction(from_user_id=a,to_user_id=b,action=action))
         db.session.flush()
         match_id=None
-        if action=="like" and Interaction.query.filter_by(from_user_id=b,to_user_id=a,action="like").first():
+        if action=="like" and reciprocal_like:
             lo,hi=sorted((a,b))
             m=Match.query.filter_by(user_a_id=lo,user_b_id=hi).first()
             if not m:
