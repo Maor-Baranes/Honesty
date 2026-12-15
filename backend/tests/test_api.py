@@ -10,8 +10,8 @@ def client():
     app = create_app({
         "TESTING": True,
         "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "JWT_SECRET_KEY": "test-secret-key",
-        "SECRET_KEY": "test-secret-key",
+        "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
     })
     with app.app_context():
         db.create_all()
