@@ -1,0 +1,6 @@
+{
+  "appId": "com.maorbaranes.honesty",
+  "appName": "Honesty",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
