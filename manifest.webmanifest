@@ -1,0 +1,9 @@
+{
+  "name": "Honesty — Fixing the dating world.",
+  "short_name": "Honesty",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fbf5ed",
+  "theme_color": "#fbf5ed",
+  "icons": []
+}
