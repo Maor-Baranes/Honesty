@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Honesty",
+    "slug": "honesty",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {"backgroundColor":"#fbf5ed"},
+    "ios": {"supportsTablet": true},
+    "android": {"adaptiveIcon": {"backgroundColor":"#fbf5ed"}}
+  }
+}
