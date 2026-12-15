@@ -1,0 +1,46 @@
+import os
+from datetime import timedelta
+
+from flask import Flask, jsonify
+from flask_cors import CORS
+from flask_jwt_extended import JWTManager
+from flask_migrate import Migrate
+from flask_sqlalchemy import SQLAlchemy
+
+db = SQLAlchemy()
+migrate = Migrate()
+jwt = JWTManager()
+
+
+def create_app(test_config=None):
+    app = Flask(__name__)
+    app.config.update(
+        SECRET_KEY=os.getenv("SECRET_KEY", "dev-only-change-me"),
+        JWT_SECRET_KEY=os.getenv("JWT_SECRET_KEY", "dev-jwt-only-change-me"),
+        JWT_ACCESS_TOKEN_EXPIRES=timedelta(hours=12),
+        SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///honesty.db"),
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        MAX_CONTENT_LENGTH=8 * 1024 * 1024,
+    )
+    if test_config:
+        app.config.update(test_config)
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+    jwt.init_app(app)
+
+    origins = [x.strip() for x in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5500,http://127.0.0.1:5500,https://maor-baranes.github.io"
+    ).split(",") if x.strip()]
+    CORS(app, resources={r"/api/*": {"origins": origins}})
+
+    from . import models  # noqa: F401
+    from .routes import api
+    app.register_blueprint(api, url_prefix="/api")
+
+    @app.get("/")
+    def root():
+        return jsonify({"app": "Honesty API", "status": "ok", "docs": "/api/health"})
+
+    return app
