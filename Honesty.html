@@ -1480,7 +1480,7 @@
       const other = apiActiveMatch.other || {};
       app.innerHTML = `
         <div class="top"><button data-api="back-matches">←</button><div><b>${esc(other.name || 'Match')}</b><br><small>48-hour reply window</small></div><span style="flex:1"></span><button data-api="end-match">⋯</button></div>
-        <div id="log">${apiMessages.map(m => '<div class="msg ' + (m.sender_id === apiProfile.id ? 'mine' : '') + '">' + esc(m.body) + '</div>').join('') || '<p style="text-align:center"><small>Say hello.</small></p>'}</div>
+        <div id="log">${apiMessages.map(m => '<div class="msg ' + (Number(m.sender_id) === Number(apiProfile.id) ? 'mine' : '') + '">' + esc(m.body) + '</div>').join('') || '<p style="text-align:center"><small>Say hello.</small></p>'}</div>
         <div class="chat-composer"><div class="chat-composer-inner"><input id="apiMessage" placeholder="Write a message…" autocomplete="off"><button class="arrow-btn" data-api="send-message">➜</button></div></div>
         ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
       `;
@@ -1502,7 +1502,7 @@
   let apiTab = 'discover';
   async function apiLoadDiscover() {
     const data = await apiRequest('/discover');
-    apiCandidates = data.profiles || [];
+    apiCandidates = (data.profiles || []).filter(p => !apiProfile?.sex || !p.details?.sex || p.details.sex !== apiProfile.sex);
   }
   async function apiLoadMatches() {
     const data = await apiRequest('/matches');
@@ -1565,7 +1565,7 @@
         apiTab = 'profile'; await apiRefreshProfile(); render();
       } else if (action === 'like' || action === 'pass') {
         await apiRequest('/interactions', {method:'POST', body:JSON.stringify({target_id:Number(id), action})});
-        await apiLoadDiscover(); await apiRefreshProfile(); render();
+        await apiLoadDiscover(); await apiRefreshProfile(); await apiLoadMatches(); render();
       } else if (action === 'open-match') {
         await apiOpenMatch(id);
       } else if (action === 'back-matches') {
