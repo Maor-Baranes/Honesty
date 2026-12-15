@@ -1,0 +1,76 @@
+name: Publish Honesty tester builds
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: honesty-publish
+  cancel-in-progress: true
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get source
+        uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - name: Publish website
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get source
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install app tools
+        run: npm install
+      - name: Prepare web app
+        run: npm run prepare:web
+      - name: Generate Android project
+        run: npx cap add android
+      - name: Sync app into Android project
+        run: npx cap sync android
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - name: Save APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Honesty-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 90
+      - name: Publish APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tester-build
+          name: Honesty — latest tester APK
+          body: Latest Android test build. Each installation stores its own demo data locally.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          overwrite_files: true
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
