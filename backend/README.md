@@ -38,13 +38,12 @@ Health check: `http://127.0.0.1:5000/api/health`.
 - The 48-hour expiry uses server timestamps, not the phone clock.
 - Users can only read or write messages in their own matches.
 
-## Not implemented yet
-- Frontend integration and account screens
-- Email verification, password reset, rate limiting and abuse controls
-- Photo upload/storage (profile accepts URLs for now)
-- Push notifications
-- Block/report workflows and moderation
-- Production deployment and secrets
-- Automated tests and database migrations are to be added before public use
+## Next work before real users
+- Connect the existing frontend and Android app to these endpoints.
+- Add email verification, password reset, rate limiting and abuse controls.
+- Add secure photo upload/storage; profile currently accepts URLs only.
+- Add push notifications and block/report/moderation workflows.
+- Review and test migrations, deployment, backups, logging and secrets.
+- Add production security review and end-to-end tests.
 
-Do not expose this API publicly until the remaining security and operational work is complete. The current GitHub Pages app remains a local-only demo.
+A basic API test suite is in `tests/` and runs in GitHub Actions. This is an initial implementation, not production-ready yet. Do not expose it publicly until the remaining security and operational work is complete. The current GitHub Pages app remains a local-only demo.
