@@ -44,6 +44,8 @@ def test_mutual_like_counts_as_one_interest(client):
     })
     assert first.status_code == 201
     assert first.get_json()["match"] is None
+    incoming = client.get("/api/likes/incoming", headers=b)
+    assert len(incoming.get_json()["likes"]) == 1
 
     second = client.post("/api/interactions", headers=b, json={
         "target_id": a_id, "action": "like"
@@ -53,6 +55,7 @@ def test_mutual_like_counts_as_one_interest(client):
 
     me = client.get("/api/me", headers=b).get_json()
     assert me["incoming_interests"] == 1
+    assert client.get("/api/likes/incoming", headers=b).get_json()["likes"] == []
     matches = client.get("/api/matches", headers=b).get_json()["matches"]
     assert len(matches) == 1
 
