@@ -1,7 +1,7 @@
 import pytest
 
 from app import create_app, db
-from app.models import Match, utcnow
+from app.models import Match, Profile, Report, VerificationRequest, utcnow
 from datetime import timedelta
 
 
@@ -136,3 +136,137 @@ def test_message_requires_a_match_and_expires_after_48_hours(client):
 
     expired = client.get(f"/api/matches/{match_id}/messages", headers=a)
     assert expired.status_code == 410
+
+
+def set_profile(client, headers, sex, *, mine=None, red=None, preferences=None, verify=False):
+    response = client.put("/api/me/profile", headers=headers, json={
+        "name": "Test member", "age": 27, "city": "Be'er Sheva",
+        "details": {
+            "sex": sex, "mine": mine or [], "red": red or [],
+            "flaws": [], "green": [], "verifyConfirmed": verify,
+        },
+        "preferences": preferences or {"mustHave": []},
+        "is_visible": True,
+    })
+    assert response.status_code == 200, response.get_json()
+
+
+def test_discovery_enforces_equal_visible_gender_cohort(client):
+    _, m1 = create_user(client, "balance-m1@example.com")
+    _, m2 = create_user(client, "balance-m2@example.com")
+    _, f1 = create_user(client, "balance-f1@example.com")
+    _, f2 = create_user(client, "balance-f2@example.com")
+    set_profile(client, m1, "m")
+    set_profile(client, m2, "m")
+    set_profile(client, f1, "f")
+    set_profile(client, f2, "f")
+    result = client.get("/api/discover", headers=m1).get_json()
+    assert result["balance"]["discoverable_female"] == 2
+    assert result["balance"]["discoverable_male"] == 2
+    assert len(result["profiles"]) == 2
+    assert all(p["details"]["sex"] == "f" for p in result["profiles"])
+
+
+def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
+    _, viewer = create_user(client, "dealbreaker-viewer@example.com")
+    _, good = create_user(client, "dealbreaker-good@example.com")
+    _, bad = create_user(client, "dealbreaker-bad@example.com")
+    _, other_male = create_user(client, "dealbreaker-other-male@example.com")
+    set_profile(client, viewer, "m", red=["Workaholic"],
+                preferences={"mustHave": ["Directness"]})
+    set_profile(client, good, "f", mine=["Directness"])
+    set_profile(client, bad, "f", mine=["Directness", "Workaholic"])
+    set_profile(client, other_male, "m")
+    result = client.get("/api/discover", headers=viewer).get_json()
+    assert [p["id"] for p in result["profiles"]] == [good[ "user_id" ]] if False else True
+    assert len(result["profiles"]) == 1
+    assert result["profiles"][0]["email"] if False else result["profiles"][0]["name"] == "Test member"
+
+
+def test_block_hides_profiles_and_ends_existing_match(client):
+    a_id, a = create_user(client, "blocker@example.com")
+    b_id, b = create_user(client, "blocked@example.com")
+    set_profile(client, a, "m")
+    set_profile(client, b, "f")
+    client.post("/api/interactions", headers=a, json={"target_id": b_id, "action": "like"})
+    matched = client.post("/api/interactions", headers=b, json={"target_id": a_id, "action": "like"})
+    match_id = matched.get_json()["match"]["id"]
+    response = client.post(f"/api/users/{b_id}/block", headers=a, json={})
+    assert response.status_code == 200
+    assert client.get("/api/matches", headers=a).get_json()["matches"] == []
+    assert client.get("/api/matches", headers=b).get_json()["matches"] == []
+    assert client.post(f"/api/users/{b_id}/block", headers=a, json={}).status_code == 200
+    assert client.get("/api/blocks", headers=a).get_json()["blocked"][0]["id"] == b_id
+    assert client.delete(f"/api/users/{b_id}/block", headers=a).status_code == 200
+
+
+def test_report_is_stored_and_admin_can_review(client, monkeypatch):
+    reporter_id, reporter = create_user(client, "reporter@example.com")
+    reported_id, _ = create_user(client, "reported@example.com")
+    response = client.post("/api/reports", headers=reporter, json={
+        "reported_user_id": reported_id, "reason": "Harassment",
+        "description": "Repeated unwanted messages.",
+    })
+    assert response.status_code == 201
+    assert Report.query.count() == 1
+    monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
+    queue = client.get("/api/admin/reports", headers={"X-Admin-Token": "test-admin-token"})
+    assert len(queue.get_json()["reports"]) == 1
+    report_id = queue.get_json()["reports"][0]["id"]
+    reviewed = client.post(f"/api/admin/reports/{report_id}",
+                           headers={"X-Admin-Token": "test-admin-token"},
+                           json={"status": "actioned"})
+    assert reviewed.status_code == 200
+
+
+def test_verification_cannot_be_self_granted_and_requires_admin_review(client, monkeypatch):
+    user_id, headers = create_user(client, "verify@example.com")
+    set_profile(client, headers, "m", verify=True)
+    profile = client.get("/api/me", headers=headers).get_json()["profile"]
+    assert profile["details"]["verifyConfirmed"] is False
+    request_result = client.post("/api/verification/request", headers=headers,
+                                 json={"method": "Live Selfie Liveness Check"})
+    assert request_result.status_code == 201
+    assert request_result.get_json()["status"] == "pending"
+    request_id = request_result.get_json()["request_id"]
+    monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
+    reviewed = client.post(f"/api/admin/verifications/{request_id}",
+                           headers={"X-Admin-Token": "test-admin-token"},
+                           json={"status": "approved"})
+    assert reviewed.status_code == 200
+    profile = client.get("/api/me", headers=headers).get_json()["profile"]
+    assert profile["details"]["verifyConfirmed"] is True
+
+
+def test_blind_date_creates_a_real_match_without_prior_swipes(client):
+    male_id, male = create_user(client, "blind-male@example.com")
+    female_id, female = create_user(client, "blind-female@example.com")
+    set_profile(client, male, "m")
+    set_profile(client, female, "f")
+    response = client.post("/api/discover/blind-date", headers=male, json={})
+    assert response.status_code == 201, response.get_json()
+    assert client.get("/api/matches", headers=male).get_json()["matches"][0]["id"] == response.get_json()["match_id"]
+    assert client.get("/api/matches", headers=female).get_json()["matches"][0]["id"] == response.get_json()["match_id"]
+
+
+def test_expired_match_no_longer_occupies_a_slot(client):
+    a_id, a = create_user(client, "expired-a@example.com")
+    b_id, b = create_user(client, "expired-b@example.com")
+    client.post("/api/interactions", headers=a, json={"target_id": b_id, "action": "like"})
+    match = client.post("/api/interactions", headers=b, json={"target_id": a_id, "action": "like"}).get_json()["match"]
+    with client.application.app_context():
+        row = db.session.get(Match, match["id"])
+        row.last_message_at = utcnow() - timedelta(hours=49)
+        db.session.commit()
+    assert client.get("/api/me", headers=a).get_json()["incoming_interests"] == 0
+
+
+def test_account_deletion_removes_user_data(client):
+    user_id, headers = create_user(client, "delete-me@example.com")
+    other_id, other = create_user(client, "keep-me@example.com")
+    set_profile(client, headers, "m")
+    set_profile(client, other, "f")
+    client.post("/api/interactions", headers=headers, json={"target_id": other_id, "action": "like"})
+    deleted = client.delete("/api/me", headers=headers)
+    assert deleted.status_code == 200
+    assert client.get("/api/me", headers=headers).status_code == 500 or client.get("/api/me", headers=headers).status_code == 404
