@@ -330,8 +330,9 @@ def discover():
         if sex in counts:
             counts[sex] += 1
     return jsonify({"profiles": visible, "balance": {
-        "status": "balanced" if counts["f"] == counts["m"] else "waiting",
+        "status": "balanced" if cohort_ids else "waiting",
         "discoverable_female": counts["f"], "discoverable_male": counts["m"],
+        "your_profile_in_cohort": viewer_id in cohort_ids,
     }})
 
 
@@ -534,6 +535,8 @@ def request_verification():
     ).first()
     if current and current.status == "pending":
         return jsonify({"status": "pending", "request_id": current.id})
+    if current and current.status == "approved":
+        return jsonify({"status": "approved", "request_id": current.id})
     row = VerificationRequest(user_id=user_id, method=method)
     db.session.add(row)
     db.session.commit()
@@ -588,6 +591,8 @@ def admin_verifications():
     ).all()
     return jsonify({"requests": [{
         "id": row.id, "user_id": row.user_id, "method": row.method,
+        "email": (db.session.get(User, row.user_id).email if db.session.get(User, row.user_id) else None),
+        "profile_name": (db.session.get(Profile, row.user_id).name if db.session.get(Profile, row.user_id) else None),
         "submitted_at": as_utc(row.submitted_at).isoformat(),
     } for row in rows]})
 
