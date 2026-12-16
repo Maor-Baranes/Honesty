@@ -270,4 +270,16 @@ def test_account_deletion_removes_user_data(client):
     client.post("/api/interactions", headers=headers, json={"target_id": other_id, "action": "like"})
     deleted = client.delete("/api/me", headers=headers)
     assert deleted.status_code == 200
-    assert client.get("/api/me", headers=headers).status_code == 404
+    assert client.get("/api/me", headers=headers).status_code == 401
+
+
+def test_password_change_requires_current_password(client):
+    _, headers = create_user(client, "password-change@example.com")
+    wrong = client.put("/api/me/password", headers=headers, json={
+        "current_password": "incorrect-password", "new_password": "a-new-long-password"
+    })
+    assert wrong.status_code == 401
+    changed = client.put("/api/me/password", headers=headers, json={
+        "current_password": "correct-horse-battery", "new_password": "a-new-long-password"
+    })
+    assert changed.status_code == 200
