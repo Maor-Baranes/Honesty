@@ -1320,6 +1320,14 @@
               <b>48-Hour Conversation Window</b>
               A match expires after 48 hours without a new message. The expired match releases its slot for both people.
             </div>
+            <div class="rule-row">
+              <b>Gender-balanced discovery</b>
+              Discovery exposes equal-sized cohorts of female and male profiles. Extra profiles wait outside the visible cohort until the numbers balance.
+            </div>
+            <div class="rule-row">
+              <b>Must-haves and red flags</b>
+              Every selected must-have trait is required. Red-flag conflicts are checked in both directions before a profile is shown.
+            </div>
 
             <h3>Standard Modes</h3>
             <div class="rule-row">
@@ -1932,9 +1940,11 @@
         ['swipe', 'Swipe', false],
         ['compat', 'Compatibility', false],
         ['blind', 'Blind Date', false],
-        ['ai_swiper', '★ AI Swiper', true],
-        ['ai_matchmaker', '★ AI Matchmaker', true],
-        ['speed_dating', '★ Speed Dating', true]
+        ...(apiMode ? [] : [
+          ['ai_swiper', '★ AI Swiper', true],
+          ['ai_matchmaker', '★ AI Matchmaker', true],
+          ['speed_dating', '★ Speed Dating', true]
+        ])
       ];
 
       bodyHtml += `
@@ -2269,6 +2279,11 @@
     const t = e.target;
     if (t.dataset.must !== undefined) {
       const selected = new Set(state.searchPrefs.mustHave || []);
+      if (t.checked && selected.size >= 15) {
+        t.checked = false;
+        toast('Choose up to 15 must-have traits.');
+        return;
+      }
       if (t.checked) selected.add(t.dataset.must);
       else selected.delete(t.dataset.must);
       state.searchPrefs.mustHave = Array.from(selected);
