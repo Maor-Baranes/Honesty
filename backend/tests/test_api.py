@@ -169,7 +169,7 @@ def test_discovery_enforces_equal_visible_gender_cohort(client):
 
 def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
     _, viewer = create_user(client, "dealbreaker-viewer@example.com")
-    _, good = create_user(client, "dealbreaker-good@example.com")
+    good_id, good = create_user(client, "dealbreaker-good@example.com")
     _, bad = create_user(client, "dealbreaker-bad@example.com")
     _, other_male = create_user(client, "dealbreaker-other-male@example.com")
     set_profile(client, viewer, "m", red=["Workaholic"],
@@ -178,9 +178,8 @@ def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
     set_profile(client, bad, "f", mine=["Directness", "Workaholic"])
     set_profile(client, other_male, "m")
     result = client.get("/api/discover", headers=viewer).get_json()
-    assert [p["id"] for p in result["profiles"]] == [good[ "user_id" ]] if False else True
     assert len(result["profiles"]) == 1
-    assert result["profiles"][0]["email"] if False else result["profiles"][0]["name"] == "Test member"
+    assert result["profiles"][0]["id"] == good_id
 
 
 def test_block_hides_profiles_and_ends_existing_match(client):
@@ -208,7 +207,8 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
         "description": "Repeated unwanted messages.",
     })
     assert response.status_code == 201
-    assert Report.query.count() == 1
+    with client.application.app_context():
+        assert Report.query.count() == 1
     monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
     queue = client.get("/api/admin/reports", headers={"X-Admin-Token": "test-admin-token"})
     assert len(queue.get_json()["reports"]) == 1
@@ -269,4 +269,4 @@ def test_account_deletion_removes_user_data(client):
     client.post("/api/interactions", headers=headers, json={"target_id": other_id, "action": "like"})
     deleted = client.delete("/api/me", headers=headers)
     assert deleted.status_code == 200
-    assert client.get("/api/me", headers=headers).status_code == 500 or client.get("/api/me", headers=headers).status_code == 404
+    assert client.get("/api/me", headers=headers).status_code == 404
