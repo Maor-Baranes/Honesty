@@ -80,6 +80,36 @@ def test_five_interest_cap_blocks_sixth_incoming_like(client):
     assert "limit of 5" in response.get_json()["error"]
 
 
+def test_rejecting_incoming_like_frees_slot_and_allows_sixth_like(client):
+    target_id, target = create_user(client, "target-reject@example.com")
+    actors = [create_user(client, f"reject-actor{i}@example.com") for i in range(6)]
+
+    swipe_ids = []
+    for actor_id, headers in actors[:5]:
+        response = client.post("/api/interactions", headers=headers, json={
+            "target_id": target_id, "action": "like"
+        })
+        assert response.status_code == 201
+
+    incoming = client.get("/api/likes/incoming", headers=target).get_json()["likes"]
+    assert len(incoming) == 5
+    rejected_id = incoming[0]["swipe_id"]
+    rejected = client.post(f"/api/likes/incoming/{rejected_id}/reject", headers=target, json={})
+    assert rejected.status_code == 200
+    assert rejected.get_json()["incoming_interests"] == 4
+
+    remaining = client.get("/api/likes/incoming", headers=target).get_json()["likes"]
+    assert len(remaining) == 4
+    sixth = client.post("/api/interactions", headers=actors[5][1], json={
+        "target_id": target_id, "action": "like"
+    })
+    assert sixth.status_code == 201
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
+
+    duplicate = client.post(f"/api/likes/incoming/{rejected_id}/reject", headers=target, json={})
+    assert duplicate.status_code == 404
+
+
 def test_message_requires_a_match_and_expires_after_48_hours(client):
     a_id, a = create_user(client, "sender@example.com")
     b_id, b = create_user(client, "receiver@example.com")
