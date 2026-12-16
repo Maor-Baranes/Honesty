@@ -18,10 +18,10 @@
     --ink: #34291f;
     --mute: #817466;
     --line: #eadfd1;
-    --ac: #d66a24;
+    --ac: #f06400;
     --ok: #27856e;
-    --bad: #c84b5a;
-    --fire: linear-gradient(135deg, #e07a2d, #b94f18);
+    --bad: #b93820;
+    --fire: linear-gradient(135deg, #ff8a00, #ed4b00);
     color-scheme: light;
   }
 
@@ -64,7 +64,6 @@
     font-family: 'Anton', Impact, 'Arial Narrow', sans-serif;
     font-weight: 400;
     letter-spacing: 0.02em;
-    text-transform: uppercase;
     margin: 14px 0 6px;
   }
 
@@ -142,7 +141,6 @@
     font-family: 'Anton', Impact, sans-serif;
     font-size: 17px;
     letter-spacing: 0.05em;
-    text-transform: uppercase;
     padding: 13px 16px;
   }
 
@@ -169,7 +167,7 @@
     border-radius: 20px;
     padding: 16px;
     margin: 12px 0;
-    box-shadow: 0 8px 24px rgba(65, 37, 59, 0.055);
+    box-shadow: 0 8px 24px rgba(75, 48, 25, 0.055);
   }
 
   .rule-banner {
@@ -182,9 +180,9 @@
   }
 
   .warn-banner {
-    background: rgba(239, 68, 68, 0.14);
-    border: 1px solid rgba(239, 68, 68, 0.45);
-    color: #fca5a5;
+    background: rgba(185, 56, 32, 0.10);
+    border: 1px solid rgba(185, 56, 32, 0.35);
+    color: #9f2d16;
     border-radius: 12px;
     padding: 9px 12px;
     font-size: 13px;
@@ -401,7 +399,7 @@
   }
 
   .tag.demo { border-style: dashed; border-color: var(--mute); }
-  .tag.ver { border-color: rgba(56, 193, 114, 0.45); color: #86efac; }
+  .tag.ver { border-color: rgba(56, 193, 114, 0.45); color: #176b4d; }
   .tag.g { border-color: rgba(56, 193, 114, 0.35); color: #86efac; }
   .tag.r { border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
 
@@ -1801,7 +1799,7 @@
 
     let bodyHtml = `
       <div class="app-bar">
-        <span class="mini-logo">HONESTY</span>
+        <span class="mini-logo">Honesty</span>
         <button type="button" class="rules-pill" data-a="open_rules">Rules &amp; Filters (${state.searchPrefs.minAge}–${state.searchPrefs.maxAge}y · ${state.searchPrefs.maxKm}km)</button>
         ${apiMode ? '<button type="button" class="rules-pill" data-api="logout">Log out</button>' : ''}
       </div>
