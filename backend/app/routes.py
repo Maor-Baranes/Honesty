@@ -565,9 +565,19 @@ def block_user(target_id):
 @jwt_required()
 def unblock_user(target_id):
     user_id = int(get_jwt_identity())
-    Block.query.filter_by(blocker_id=user_id, blocked_id=target_id).delete()
-    db.session.commit()
-    return jsonify({"status": "unblocked"})
+    if target_id == user_id or not db.session.get(User, target_id):
+        return jsonify({"error": "Profile not found."}), 404
+    try:
+        db.session.execute(
+            select(User).where(User.id.in_([user_id, target_id]))
+            .order_by(User.id).with_for_update()
+        ).scalars().all()
+        Block.query.filter_by(blocker_id=user_id, blocked_id=target_id).delete()
+        db.session.commit()
+        return jsonify({"status": "unblocked"})
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 @api.get("/blocks")
@@ -717,7 +727,12 @@ def delete_account():
     if not user:
         return jsonify({"error": "Account not found."}), 404
     user_id = user.id
-    match_ids = [row.id for row in Match.query.filter(or_(
+    try:
+        # Serialize account deletion against likes, blocks and match creation.
+        db.session.execute(
+            select(User).where(User.id == user_id).with_for_update()
+        ).scalars().first()
+        match_ids = [row.id for row in Match.query.filter(or_(
         Match.user_low_id == user_id, Match.user_high_id == user_id
     )).all()]
     if match_ids:
@@ -730,9 +745,12 @@ def delete_account():
     Report.query.filter(Report.reporter_id == user_id).update({Report.reporter_id: None}, synchronize_session=False)
     Report.query.filter(Report.reported_user_id == user_id).update({Report.reported_user_id: None}, synchronize_session=False)
     VerificationRequest.query.filter_by(user_id=user_id).delete(synchronize_session=False)
-    db.session.delete(user)
-    db.session.commit()
-    return jsonify({"status": "deleted"})
+        db.session.delete(user)
+        db.session.commit()
+        return jsonify({"status": "deleted"})
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 @api.post("/discover/blind-date")
@@ -876,10 +894,11 @@ def list_matches():
 
 
 def get_authorized_match(match_id, user_id):
+    # The row lock is shared by message sends, reads, expiry and explicit ending.
     match = Match.query.filter(
         Match.id == match_id,
         or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
-    ).first()
+    ).with_for_update().first()
     if match and match.ended_at is None and as_utc(match.last_message_at) + MATCH_TTL <= utcnow():
         match.ended_at = utcnow()
         match.ended_reason = "expired"
