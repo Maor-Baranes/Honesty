@@ -1684,6 +1684,12 @@
         await apiRequest('/users/' + Number(id) + '/block', {method:'DELETE'});
         await apiRefreshAll();
         render();
+      } else if (action === 'block-profile') {
+        if (!confirm('Block this person? They will no longer see you or contact you.')) return;
+        await apiRequest('/users/' + Number(id) + '/block', {method:'POST',body:'{}'});
+        await apiRefreshAll();
+        render();
+        toast('Person blocked.');
       } else if (action === 'delete-account') {
         if (!confirm('Permanently delete your Honesty account and its data?')) return;
         await apiRequest('/me', {method:'DELETE'});
@@ -1916,9 +1922,9 @@
       </nav>
     `;
     if (apiMode && apiBalance && apiBalance.status === 'balanced') {
-      bodyHtml += `<div class="rule-banner">Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. Profiles beyond the equal cohort wait until the pool balances.</div>`;
+      bodyHtml += `<div class="rule-banner">Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. ${apiBalance.your_profile_in_cohort ? 'Your profile is in the balanced cohort.' : 'Your profile is waiting outside the equal-sized cohort; you can still browse.'}</div>`;
     } else if (apiMode && apiBalance && apiBalance.status === 'waiting') {
-      bodyHtml += '<div class="rule-banner">The discovery pool is waiting for the smaller side to grow. Extra profiles remain hidden until equal numbers are available.</div>';
+      bodyHtml += '<div class="rule-banner">The discovery pool is waiting for the smaller side to grow. Profiles are not exposed until equal numbers are available.</div>';
     }
 
     if (activeTab === 'find') {
@@ -1980,6 +1986,7 @@
           }
           bodyHtml += `
             ${renderUserCard(currentPerson, true)}
+            ${apiMode ? `<button type="button" class="ghost" data-api="block-profile" data-id="${esc(currentPerson.id)}">Block profile</button>` : ''}
             <div class="round">
               <button type="button" data-a="swipe_no" aria-label="Pass">✕</button>
               <button type="button" class="y" data-a="swipe_yes" aria-label="Like">♥</button>
@@ -2007,6 +2014,7 @@
                 <b>${esc(o.name)}, ${esc(o.age)}</b><br>
                 <small>${o.dist || 5} km · ${esc(o.reason)}</small>
                 <button type="button" class="go" style="padding:8px;font-size:14px;margin-top:8px" data-a="grid_like" data-id="${esc(o.id)}">♥ Like</button>
+                ${apiMode ? `<button type="button" class="ghost" style="padding:8px;font-size:13px;margin-top:6px" data-api="block-profile" data-id="${esc(o.id)}">Block</button>` : ''}
               </section>
             </div>
           `).join('') || '<p>Nobody visible right now.</p>'}
