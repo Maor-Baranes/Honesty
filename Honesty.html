@@ -1009,7 +1009,7 @@
         if (!o.demo && isHiddenByCap(o.id)) return false;
         if (!ignoreFilters) {
           if (o.age < sp.minAge || o.age > sp.maxAge) return false;
-          if ((o.dist || 10) > sp.maxKm) return false;
+          if (!apiMode && (o.dist || 10) > sp.maxKm) return false;
         }
         return true;
       })
@@ -1372,10 +1372,12 @@
                   </div>
                 </div>
               </label>
-              <label style="margin-top:14px">
-                <b>Maximum Distance: ${sp.maxKm} km</b>
-                <input type="range" min="2" max="200" value="${sp.maxKm}" data-sp="maxKm">
-              </label>
+              ${apiMode ? '<small style="display:block;margin-top:12px">Distance filtering will be available when location support is added.</small>' : `
+                <label style="margin-top:14px">
+                  <b>Maximum Distance: ${sp.maxKm} km</b>
+                  <input type="range" min="2" max="200" value="${sp.maxKm}" data-sp="maxKm">
+                </label>
+              `}
               <h3>Must-have traits</h3>
               <small>Every selected trait must be present in the other person's self-described traits. Red flags are mutual dealbreakers.</small>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
