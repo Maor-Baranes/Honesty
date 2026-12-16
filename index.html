@@ -871,6 +871,7 @@
         minAge: 18,
         maxAge: 45,
         maxKm: 50,
+        mustHave: [],
         mode: 'swipe' // 'swipe' | 'compat' | 'blind' | 'ai_swiper' | 'ai_matchmaker' | 'speed_dating'
       },
       aiWish: '',
@@ -937,6 +938,7 @@
   function copyProfileToDraft(u) {
     const d = emptyDraft();
     d.name = u.name || '';
+    d.verificationStatus = u.verificationStatus || 'unverified';
     d.age = u.age || '';
     d.sex = u.sex || '';
     PROFILE_FIELDS.forEach(k => {
@@ -1145,6 +1147,7 @@
   function renderProfileForm(isNew) {
     const bioErr = validateBio(D.about);
     const skipVerify = D.verifyMethod === 'Skip for now (Unverified badge)';
+    const verificationStatus = D.verificationStatus || (D.verifyConfirmed ? 'approved' : 'unverified');
     return `
       ${isNew ? `
         <div class="panel" style="border-color:var(--ac)">
@@ -1176,15 +1179,13 @@
           <option value="Government ID / Passport Verification" ${D.verifyMethod === 'Government ID / Passport Verification' ? 'selected' : ''}>Government ID / Passport Verification</option>
           <option value="Skip for now (Unverified badge)" ${D.verifyMethod === 'Skip for now (Unverified badge)' ? 'selected' : ''}>Skip for now (Unverified badge)</option>
         </select>
-        ${skipVerify ? `
-          <small style="display:block;margin-top:4px">Your profile will display an <b>Unverified</b> badge until confirmed.</small>
-        ` : `
-          <input type="file" accept="image/*" capture="user" id="verifyUpload" aria-label="Upload verification photo">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px">
-            <span style="font-size:13px">${D.verifyConfirmed ? '<b style="color:var(--ok)">✓ Identity Confirmed</b>' : '<small>Upload photo or confirm below</small>'}</span>
-            <button type="button" class="rules-pill" style="border-color:var(--ok);color:var(--ok)" data-a="confirm_id">${D.verifyConfirmed ? 'Confirmed ✓' : 'Confirm Now'}</button>
-          </div>
-        `}
+        <div style="margin-top:8px">
+          <b class="tag ${verificationStatus === 'approved' ? 'ver' : ''}">${verificationStatus === 'approved' ? 'Verified' : verificationStatus === 'pending' ? 'Verification pending' : verificationStatus === 'rejected' ? 'Verification rejected' : 'Unverified'}</b>
+          <small style="display:block;margin-top:6px">${apiMode ? 'Verification is reviewed by Honesty. Selecting a method or uploading a profile photo does not verify an account.' : 'Demo verification is simulated and does not verify a real identity.'}</small>
+          ${!skipVerify && verificationStatus !== 'approved' ? (apiMode
+            ? '<button type="button" class="rules-pill" style="margin-top:8px" data-api="request-verification">Submit verification request</button>'
+            : '<button type="button" class="rules-pill" style="margin-top:8px" data-a="confirm_id">Simulate verification (demo)</button>') : ''}
+        </div>
       </div>
 
       <h3>Reason for being here</h3>
@@ -1300,6 +1301,7 @@
   function renderRulesAndPrefsModal() {
     if (!state.showRulesModal) return '';
     const sp = state.searchPrefs;
+    const selectedMustHave = new Set(sp.mustHave || []);
     return `
       <div class="modal-overlay" role="dialog" aria-modal="true" aria-label="Before you swipe">
         <div class="modal-card">
@@ -1366,6 +1368,11 @@
                 <b>Maximum Distance: ${sp.maxKm} km</b>
                 <input type="range" min="2" max="200" value="${sp.maxKm}" data-sp="maxKm">
               </label>
+              <h3>Must-have traits</h3>
+              <small>Every selected trait must be present in the other person's self-described traits. Red flags are mutual dealbreakers.</small>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+                ${TRAIT_FLAGS.map(trait => `<label style="font-size:13px"><input type="checkbox" data-must="${esc(trait)}" ${selectedMustHave.has(trait) ? 'checked' : ''}> ${esc(trait)}</label>`).join('')}
+              </div>
             </div>
             <button type="button" class="go" data-a="close_modal">Start Using Honesty</button>
           `}
@@ -1386,6 +1393,9 @@
   let apiCandidates = [];
   let apiMatches = [];
   let apiIncomingLikes = [];
+  let apiBlocks = [];
+  let apiBalance = null;
+  let apiPollBusy = false;
   let apiError = '';
 
   async function apiRequest(path, options = {}) {
@@ -1404,6 +1414,7 @@
       about: p.bio || '', city: p.city || '', country: p.country || '',
       photos: p.photo_urls || [], sex: d.sex || '', demo: false,
       verified: Boolean(d.verifyConfirmed), verifyConfirmed: Boolean(d.verifyConfirmed),
+      verificationStatus: p.verification_status || d.verificationStatus || 'unverified',
       verifyMethod: d.verifyMethod || 'Skip for now (Unverified badge)',
       vis: p.is_visible !== false, banned: false, met: 0, bad: 0,
       reason: d.reason || 'Long-term Romance', religion: d.religion || 'Secular',
@@ -1426,6 +1437,12 @@
   async function apiLoadDiscover() {
     const data = await apiRequest('/discover');
     apiCandidates = data.profiles || [];
+    apiBalance = data.balance || null;
+  }
+
+  async function apiLoadBlocks() {
+    const data = await apiRequest('/blocks');
+    apiBlocks = data.blocked || [];
   }
 
   async function apiLoadMatches() {
@@ -1475,13 +1492,14 @@
 
   async function apiRefreshAll() {
     await apiRefreshProfile();
-    await Promise.all([apiLoadDiscover(), apiLoadMatches(), apiLoadIncomingLikes()]);
+    await Promise.all([apiLoadDiscover(), apiLoadMatches(), apiLoadIncomingLikes(), apiLoadBlocks()]);
     apiSyncState();
   }
 
   function apiLogout() {
     apiToken = ''; apiProfile = null; apiCandidates = []; apiMatches = []; apiIncomingLikes = [];
     apiMode = false; apiActiveMatchId = null; activeChatId = null; apiDraftUserId = null; apiPrefsUserId = null;
+    apiBlocks = []; apiBalance = null;
     localStorage.removeItem(API_TOKEN_KEY);
     state.step = 'phone';
     render();
@@ -1589,6 +1607,48 @@
     render();
   }
 
+  async function apiPoll() {
+    if (!apiMode || !apiToken || apiPollBusy) return;
+    apiPollBusy = true;
+    try {
+      const wasInChat = Boolean(activeChatId);
+      const oldMessageCount = wasInChat ? (state.MSGS[activeChatId] || []).length : 0;
+      await apiRefreshAll();
+      if (wasInChat && activeChatId) {
+        const match = state.M[activeChatId];
+        if (!match) {
+          activeChatId = null;
+          activeTab = 'matches';
+          toast('This match has ended or expired.');
+          render();
+          return;
+        }
+        const data = await apiRequest('/matches/' + match.apiId + '/messages');
+        const next = (data.messages || []).map(x => ({from:String(x.sender_id),t:Date.parse(x.created_at)||now(),text:x.body}));
+        const changed = next.length !== oldMessageCount;
+        state.MSGS[activeChatId] = next;
+        const log = $('#log');
+        if (changed && log) {
+          const other = state.U[match.a === state.uid ? match.b : match.a];
+          log.innerHTML = next.length ? next.map(msg => `<div class="msg ${msg.from === state.uid ? 'mine' : ''}">${esc(msg.text)}</div>`).join('') :
+            `<p style="text-align:center"><small>Say hello to ${esc(other?.name || 'your match')}.</small></p>`;
+          log.scrollTop = log.scrollHeight;
+        }
+      } else if (activeTab === 'matches') {
+        render();
+      }
+    } catch (err) {
+      if (/expired|conversation/i.test(err.message || '') && activeChatId) {
+        activeChatId = null;
+        activeTab = 'matches';
+        await apiRefreshAll();
+        render();
+      }
+    } finally {
+      apiPollBusy = false;
+    }
+  }
+
   async function apiHandleClick(action, id) {
     apiError = '';
     try {
@@ -1606,6 +1666,22 @@
         await apiRequest('/likes/incoming/' + Number(id) + '/reject', {method:'POST',body:'{}'});
         await apiSyncAfterAction();
         toast('Like rejected. Your slot is free.');
+      } else if (action === 'request-verification') {
+        if (D.verifyMethod === 'Skip for now (Unverified badge)') throw new Error('Choose a verification method first.');
+        await apiRequest('/verification/request', {method:'POST',body:JSON.stringify({method:D.verifyMethod})});
+        await apiRefreshAll();
+        D = copyProfileToDraft(apiProfile);
+        toast('Verification request submitted for review.');
+        render();
+      } else if (action === 'unblock-user') {
+        await apiRequest('/users/' + Number(id) + '/block', {method:'DELETE'});
+        await apiRefreshAll();
+        render();
+      } else if (action === 'delete-account') {
+        if (!confirm('Permanently delete your Honesty account and its data?')) return;
+        await apiRequest('/me', {method:'DELETE'});
+        apiLogout();
+        toast('Account deleted.');
       }
     } catch (err) {
       apiError = err.message || 'Something went wrong.';
@@ -1744,6 +1820,7 @@
         ${chatMenuOpen ? `
           <div class="menu">
             <button type="button" data-a="open_report">Report conduct / violation</button>
+            <button type="button" data-a="block_user">Block this person</button>
             <button type="button" data-a="unmatch">Unmatch</button>
             ${outcomeGiven || m.end ? '' : hoursLeft > 0
               ? `<button type="button" disabled>We met / Didn’t work (in ${hoursLeft}h)</button>`
@@ -1762,6 +1839,13 @@
           <div class="panel" style="text-align:center"><small>${esc(m.end)}</small></div>
         ` : reporting ? `
           <div class="panel">
+            <select id="reportCategory" aria-label="Report reason">
+              <option value="Harassment">Harassment</option>
+              <option value="Fake profile / impersonation">Fake profile / impersonation</option>
+              <option value="Threats or violence">Threats or violence</option>
+              <option value="Spam or solicitation">Spam or solicitation</option>
+              <option value="Other safety concern">Other safety concern</option>
+            </select>
             <textarea id="reportReason" placeholder="Describe what happened…"></textarea>
             <div class="row">
               <button type="button" class="ghost" style="margin:0" data-a="cancel_report">Cancel</button>
@@ -1817,6 +1901,11 @@
         <button type="button" data-tab="me" class="${activeTab === 'me' ? 'on' : ''}">Profile</button>
       </nav>
     `;
+    if (apiMode && apiBalance && apiBalance.status === 'balanced') {
+      bodyHtml += `<div class="rule-banner">Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. Profiles beyond the equal cohort wait until the pool balances.</div>`;
+    } else if (apiMode && apiBalance && apiBalance.status === 'waiting') {
+      bodyHtml += '<div class="rule-banner">The discovery pool is waiting for the smaller side to grow. Extra profiles remain hidden until equal numbers are available.</div>';
+    }
 
     if (activeTab === 'find') {
       const modeButtons = [
@@ -1957,6 +2046,13 @@
         ${renderProfileForm(false)}
         <button type="button" class="go" data-a="save_profile">Save Profile &amp; Preferences</button>
 
+        ${apiMode ? `
+          <h3>Blocked profiles</h3>
+          <div class="panel">
+            ${apiBlocks.length ? apiBlocks.map(person => `<div class="row" style="align-items:center"><span>${esc(person.name || 'Member')}</span><button type="button" class="ghost" style="margin:0" data-api="unblock-user" data-id="${person.id}">Unblock</button></div>`).join('') : '<small>You have not blocked anyone.</small>'}
+          </div>
+          <button type="button" class="ghost" data-api="delete-account">Delete account</button>
+        ` : ''}
         <h3>Testing Controls</h3>
         <div class="panel">
           <label><input type="checkbox" data-test ${state.testMode ? 'checked' : ''}>Test mode: demo users always like you back</label>
@@ -2140,9 +2236,23 @@
 
   document.addEventListener('change', async e => {
     const t = e.target;
+    if (t.dataset.must !== undefined) {
+      const selected = new Set(state.searchPrefs.mustHave || []);
+      if (t.checked) selected.add(t.dataset.must);
+      else selected.delete(t.dataset.must);
+      state.searchPrefs.mustHave = Array.from(selected);
+      if (apiMode && apiToken) {
+        apiRequest('/me/profile',{method:'PUT',body:JSON.stringify({preferences:state.searchPrefs})})
+          .then(apiRefreshAll).then(render).catch(err=>toast(err.message));
+      } else {
+        save();
+        render();
+      }
+      return;
+    }
     if (t.dataset.sp && apiMode && apiToken) {
       apiRequest('/me/profile',{method:'PUT',body:JSON.stringify({preferences:state.searchPrefs})})
-        .then(apiLoadDiscover).catch(err=>toast(err.message));
+        .then(apiRefreshAll).then(render).catch(err=>toast(err.message));
       return;
     }
     if (t.dataset.vis !== undefined) {
@@ -2154,12 +2264,6 @@
     if (t.dataset.test !== undefined) {
       state.testMode = t.checked;
       save();
-      return;
-    }
-    if (t.id === 'verifyUpload' && t.files && t.files.length) {
-      D.verifyConfirmed = true;
-      toast('Identity confirmation captured.');
-      render();
       return;
     }
     if (t.id === 'photoFiles' && t.files) {
@@ -2221,8 +2325,47 @@
         if (a === 'grid_like') { e.preventDefault(); await apiPerformSwipe(true,id); return; }
         if (chat) { e.preventDefault(); await apiOpenMatchByKey(chat); return; }
         if (a === 'unmatch') { e.preventDefault(); const m=state.M[activeChatId]; if(m && confirm('Unmatch this person?')) { await apiRequest('/matches/'+m.apiId+'/end',{method:'POST',body:'{}'}); activeChatId=null; apiActiveMatchId=null; await apiRefreshAll(); activeTab='matches'; render(); } return; }
-        if (a === 'submit_report') { e.preventDefault(); toast('Reporting is not connected to the server yet.'); return; }
-        if (a === 'outcome_met' || a === 'outcome_bad' || a === 'run_ai_swiper' || a === 'run_ai_matchmaker' || a === 'run_speed_dating' || a === 'blind_match') { e.preventDefault(); toast('This mode is still demo-only; it is not connected to real accounts yet.'); return; }
+        if (a === 'submit_report') {
+          e.preventDefault();
+          const match = state.M[activeChatId];
+          if (!match) throw new Error('Conversation not found.');
+          const reportedId = match.a === state.uid ? match.b : match.a;
+          const reason = $('#reportCategory')?.value || 'Other safety concern';
+          const description = $('#reportReason')?.value || '';
+          await apiRequest('/reports',{method:'POST',body:JSON.stringify({reported_user_id:Number(reportedId),match_id:match.apiId,reason,description})});
+          reporting = false;
+          await apiRefreshAll();
+          activeChatId = null;
+          activeTab = 'matches';
+          toast('Report submitted to the safety review queue.');
+          render();
+          return;
+        }
+        if (a === 'block_user') {
+          e.preventDefault();
+          const match = state.M[activeChatId];
+          if (!match) throw new Error('Conversation not found.');
+          const otherId = match.a === state.uid ? match.b : match.a;
+          if (!confirm('Block this person? They will no longer see you or contact you.')) return;
+          await apiRequest('/users/' + Number(otherId) + '/block',{method:'POST',body:'{}'});
+          activeChatId = null;
+          activeTab = 'matches';
+          await apiRefreshAll();
+          render();
+          toast('Person blocked.');
+          return;
+        }
+        if (a === 'blind_match') {
+          e.preventDefault();
+          const result = await apiRequest('/discover/blind-date',{method:'POST',body:'{}'});
+          await apiRefreshAll();
+          const matchKey = Object.keys(state.M).find(key => state.M[key].apiId === result.match_id);
+          if (!matchKey) throw new Error('Blind date matched, but the conversation could not be loaded.');
+          await apiOpenMatchByKey(matchKey);
+          toast('Blind date match found.');
+          return;
+        }
+        if (a === 'outcome_met' || a === 'outcome_bad' || a === 'run_ai_swiper' || a === 'run_ai_matchmaker' || a === 'run_speed_dating') { e.preventDefault(); toast('This mode is still demo-only; it is not connected to real accounts yet.'); return; }
       } catch(err) { e.preventDefault(); toast(err.message || 'Request failed.'); return; }
     }
 
@@ -2563,6 +2706,7 @@
 
   checkExpirations();
   if (apiToken) { apiMode = true; apiRestoreSession(); } else { render(); }
+  setInterval(apiPoll, 5000);
 
   setTimeout(() => {
     state.booting = false;
