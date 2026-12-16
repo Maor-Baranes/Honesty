@@ -1,38 +1,39 @@
-# Honesty — independent tester build
+# Honesty — tester build
 
-Honesty is packaged as one standalone app with three ways to test it:
+Honesty has two ways to run:
 
-- **GitHub Pages:** https://maor-baranes.github.io/Honesty/
-- **Standalone HTML:** open or download [Honesty.html](./Honesty.html). It runs in a browser without installing anything.
-- **Android APK:** download the latest `app-debug.apk` from the repository's [Releases](https://github.com/Maor-Baranes/Honesty/releases). Install it on an Android phone. If Android asks, allow installation from that browser/file manager.
+- **Live-account mode:** [GitHub Pages](https://maor-baranes.github.io/Honesty/) connects to the configured Flask API for shared accounts, discovery, incoming likes, matches and chat.
+- **Local demo mode:** the same site and standalone [Honesty.html](./Honesty.html) can run with local demo profiles and device-local data.
 
-All three currently run in independent local-demo mode. Each tester's data stays on their own device/browser using local storage; testers do not yet share accounts or interact with one another. An initial Flask + SQLAlchemy backend is being developed separately in [backend/](./backend/). It is not deployed or connected to the app yet.
+The Android APK is built from the same frontend and published in [Releases](https://github.com/Maor-Baranes/Honesty/releases).
 
-## What's in the demo
+## Implemented product mechanics
 
-- Profile creation and editing, photos, profile visibility, and profile preview
-- Age and distance search preferences
-- Swipe discovery, compatibility ranking, visibility grid, Blind Date, AI Swiper, AI Matchmaker, and Speed Dating demo modes
-- Incoming likes, mutual matches, and the five-slot cap: pending incoming likes plus active matches; a mutual match counts once
-- Prefer/Avoid conversation preferences
-- Match chat, 48-hour silence expiration, unmatch, report, and post-match outcomes
-- Demo profiles, test-mode shortcuts, simulated time, and reset controls
+- A five-slot limit shared by incoming likes and active matches. A mutual match occupies one slot; rejecting an incoming like or blocking its sender frees the slot.
+- Equal-sized female/male discovery cohorts. Surplus profiles are held outside discovery until the smaller side catches up.
+- Must-have traits and mutual red-flag dealbreakers.
+- Swipe, Compatibility and Blind Date modes for real accounts. Paid AI and Speed Dating modes remain in the local demo and are not enabled for real accounts.
+- Incoming-like inbox with Like back and Reject actions.
+- 48-hour inactivity expiry, freeing both users' slots.
+- Cross-device chat with automatic message refresh while a conversation is open.
+- Blocking, unblocking, reporting, moderation review queue, verification-request queue, password changes and account deletion.
+- Rate limits on authentication and safety reports.
 
-## Important demo limitations
+## Important limitations
 
-This is a self-contained presentation/test build, not a live dating service. Testers do not interact with one another. Phone verification and identity confirmation are simulated; premium/AI/speed-dating modes use local demo logic rather than live AI or real-time matchmaking. No SMS is sent and no report is transmitted to a moderation team.
+This is a beta, not a production-ready dating service.
 
-## Android build
+- Real identity verification is not automatic. The app records a manual review request; a reviewer still needs a secure way to verify evidence.
+- Email verification and password reset are not connected to an email-delivery service.
+- Push notifications and timed live Speed Dating are not implemented.
+- Profile photos are not stored in a dedicated secure upload service.
+- The soft like/pass-ratio balancing mechanism still needs a precise rule; no arbitrary threshold has been added.
+- The live API depends on correct Render environment variables and a persistent PostgreSQL database. The frontend's configured API address alone does not prove that the service is healthy or correctly configured.
+- Admin review endpoints require a private `ADMIN_REVIEW_TOKEN`. Never place that token in the frontend.
 
-The repository builds an installable debug APK automatically after changes are pushed to `main`/`master` (or when the workflow is run manually). To build on Windows yourself:
+## Development and checks
 
-1. Install Node.js 22+ and Android Studio (Android SDK).
-2. Run `build-apk.bat`.
-3. The APK is saved to `output\\Honesty-debug.apk`.
-
-The GitHub Actions workflow also publishes the APK to Releases and deploys the website to GitHub Pages.
-
-
-## Backend development
-
-The `backend/` directory contains the initial Flask API, SQLAlchemy models, local SQLite setup, PostgreSQL support, and automated tests. See [backend/README.md](./backend/README.md) for setup and API endpoints. GitHub Actions runs the backend tests. A public API host and frontend integration are still required before real users can interact.
+- Backend: see [backend/README.md](./backend/README.md).
+- Frontend syntax check: `npm run check:frontend`.
+- Backend tests run in GitHub Actions.
+- GitHub Actions also deploys GitHub Pages and builds the Android tester APK.
