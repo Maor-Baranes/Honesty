@@ -1510,7 +1510,7 @@
   }
 
   async function apiLoginOrCreate(mode) {
-    apiBase = ($('#apiBase')?.value || apiBase).trim().replace(/\\/$/, '');
+    apiBase = ($('#apiBase')?.value || apiBase).trim().replace(/\/$/, '');
     localStorage.setItem(API_BASE_KEY, apiBase);
     const email = ($('#apiEmail')?.value || '').trim();
     const password = $('#apiPassword')?.value || '';
