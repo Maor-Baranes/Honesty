@@ -63,7 +63,7 @@ def test_mutual_like_counts_as_one_interest(client):
 
 
 def test_five_interest_cap_blocks_sixth_incoming_like(client):
-    target_id, _ = create_user(client, "target@example.com")
+    target_id, target = create_user(client, "target@example.com")
     actors = [
         create_user(client, f"actor{i}@example.com")
         for i in range(6)
@@ -85,6 +85,12 @@ def test_five_interest_cap_blocks_sixth_incoming_like(client):
 def test_rejecting_incoming_like_frees_slot_and_allows_sixth_like(client):
     target_id, target = create_user(client, "target-reject@example.com")
     actors = [create_user(client, f"reject-actor{i}@example.com") for i in range(6)]
+    fillers = [create_user(client, f"reject-filler{i}@example.com") for i in range(5)]
+    set_profile(client, target, "f")
+    for _, headers in actors:
+        set_profile(client, headers, "m")
+    for _, headers in fillers:
+        set_profile(client, headers, "f")
 
     swipe_ids = []
     for actor_id, headers in actors[:5]:
@@ -116,6 +122,9 @@ def test_message_requires_a_match_and_expires_after_48_hours(client):
     a_id, a = create_user(client, "sender@example.com")
     b_id, b = create_user(client, "receiver@example.com")
     outsider_id, outsider = create_user(client, "outsider@example.com")
+    set_profile(client, a, "m")
+    set_profile(client, b, "f")
+    set_profile(client, outsider, "m")
 
     client.post("/api/interactions", headers=a, json={"target_id": b_id, "action": "like"})
     result = client.post("/api/interactions", headers=b, json={"target_id": a_id, "action": "like"})
@@ -268,6 +277,8 @@ def test_blind_date_creates_a_real_match_without_prior_swipes(client):
 def test_expired_match_no_longer_occupies_a_slot(client):
     a_id, a = create_user(client, "expired-a@example.com")
     b_id, b = create_user(client, "expired-b@example.com")
+    set_profile(client, a, "m")
+    set_profile(client, b, "f")
     client.post("/api/interactions", headers=a, json={"target_id": b_id, "action": "like"})
     match = client.post("/api/interactions", headers=b, json={"target_id": a_id, "action": "like"}).get_json()["match"]
     with client.application.app_context():
@@ -303,6 +314,12 @@ def test_password_change_requires_current_password(client):
 def test_blocking_a_pending_like_releases_the_recipient_slot(client):
     target_id, target = create_user(client, "block-slot-target@example.com")
     actors = [create_user(client, f"block-slot-{i}@example.com") for i in range(6)]
+    fillers = [create_user(client, f"block-slot-filler{i}@example.com") for i in range(5)]
+    set_profile(client, target, "f")
+    for _, headers in actors:
+        set_profile(client, headers, "m")
+    for _, headers in fillers:
+        set_profile(client, headers, "f")
     for actor_id, headers in actors[:5]:
         response = client.post("/api/interactions", headers=headers, json={
             "target_id": target_id, "action": "like"
