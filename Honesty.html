@@ -1380,7 +1380,7 @@
   // Real-account mode uses the original Honesty interface; only its data/actions come from the API.
   const API_BASE_KEY = 'honesty_api_base_v1';
   const API_TOKEN_KEY = 'honesty_api_token_v1';
-  let apiBase = localStorage.getItem(API_BASE_KEY) || 'http://127.0.0.1:5001/api';
+  let apiBase = localStorage.getItem(API_BASE_KEY) || 'https://honesty-v6fj.onrender.com/api';
   let apiToken = localStorage.getItem(API_TOKEN_KEY) || '';
   let apiMode = false;
   let apiLoading = false;
