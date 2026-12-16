@@ -324,3 +324,70 @@ def test_sex_cannot_be_changed_after_profile_activation(client):
     })
     assert changed.status_code == 400
 
+
+
+
+def test_discovery_cohort_is_independent_of_viewer_blocks(client):
+    _, male1 = create_user(client, "cohort-block-m1@example.com")
+    _, male2 = create_user(client, "cohort-block-m2@example.com")
+    female1_id, female1 = create_user(client, "cohort-block-f1@example.com")
+    _, female2 = create_user(client, "cohort-block-f2@example.com")
+    set_profile(client, male1, "m")
+    set_profile(client, male2, "m")
+    set_profile(client, female1, "f")
+    set_profile(client, female2, "f")
+
+    blocked = client.post(f"/api/users/{female1_id}/block", headers=male1, json={})
+    assert blocked.status_code == 200
+    result = client.get("/api/discover", headers=male1).get_json()
+    assert result["balance"]["discoverable_female"] == 2
+    assert result["balance"]["discoverable_male"] == 2
+    assert len(result["profiles"]) == 1
+    assert result["profiles"][0]["id"] != female1_id
+
+
+def test_profile_outside_balanced_cohort_cannot_discover(client):
+    _, oldest_male = create_user(client, "cohort-old-m@example.com")
+    _, surplus_male = create_user(client, "cohort-surplus-m@example.com")
+    _, female = create_user(client, "cohort-only-f@example.com")
+    set_profile(client, oldest_male, "m")
+    set_profile(client, surplus_male, "m")
+    set_profile(client, female, "f")
+
+    result = client.get("/api/discover", headers=surplus_male).get_json()
+    assert result["profiles"] == []
+    assert result["balance"]["your_profile_in_cohort"] is False
+    assert result["balance"]["status"] == "waiting"
+
+
+def test_interactions_enforce_both_users_must_have_and_age_preferences(client):
+    _, actor = create_user(client, "mutual-filter-actor@example.com")
+    target_id, target = create_user(client, "mutual-filter-target@example.com")
+    set_profile(client, actor, "m", preferences={"mustHave": []})
+    set_profile(client, target, "f", preferences={"mustHave": ["Directness"]})
+
+    rejected = client.post("/api/interactions", headers=actor, json={
+        "target_id": target_id, "action": "like"
+    })
+    assert rejected.status_code == 409
+
+    # The target's age range also has to accept the actor.
+    set_profile(client, target, "f", preferences={"mustHave": [], "minAge": 35, "maxAge": 45})
+    rejected_age = client.post("/api/interactions", headers=actor, json={
+        "target_id": target_id, "action": "like"
+    })
+    assert rejected_age.status_code == 409
+
+
+def test_health_check_reports_database_failure(client, monkeypatch):
+    class BrokenSession:
+        def execute(self, statement):
+            raise RuntimeError("database unavailable")
+
+        def rollback(self):
+            pass
+
+    monkeypatch.setattr("app.routes.db.session", BrokenSession())
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert response.get_json()["database"] == "unavailable"
