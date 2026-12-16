@@ -8,7 +8,7 @@ from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_requir
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
-from . import db
+from . import db, limiter
 from .models import User, Profile, Swipe, Match, Message, Block, Report, VerificationRequest, utcnow
 
 api = Blueprint("api", __name__)
@@ -165,6 +165,7 @@ def email_only_auth():
     return jsonify({"access_token": token, "user_id": user.id, "created": created})
 
 @api.post("/auth/register")
+@limiter.limit("8 per hour")
 def register():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
@@ -186,6 +187,7 @@ def register():
 
 
 @api.post("/auth/login")
+@limiter.limit("12 per hour")
 def login():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
@@ -194,6 +196,25 @@ def login():
         return jsonify({"error": "Incorrect email or password."}), 401
     return jsonify({"access_token": create_access_token(identity=str(user.id)),
                     "user_id": user.id})
+
+
+@api.put("/me/password")
+@jwt_required()
+@limiter.limit("5 per hour")
+def change_password():
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Account not found."}), 404
+    data = request.get_json(silent=True) or {}
+    current_password = str(data.get("current_password", ""))
+    new_password = str(data.get("new_password", ""))
+    if not user.check_password(current_password):
+        return jsonify({"error": "Current password is incorrect."}), 401
+    if len(new_password) < 10 or len(new_password) > 256:
+        return jsonify({"error": "New password must be 10–256 characters."}), 400
+    user.set_password(new_password)
+    db.session.commit()
+    return jsonify({"status": "password_changed"})
 
 
 @api.get("/me")
@@ -453,6 +474,7 @@ def list_blocks():
 
 @api.post("/reports")
 @jwt_required()
+@limiter.limit("5 per day")
 def create_report():
     user_id = int(get_jwt_identity())
     data = request.get_json(silent=True) or {}
