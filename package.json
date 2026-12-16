@@ -5,6 +5,7 @@
   "description": "Standalone Honesty dating-app demo for GitHub Pages, HTML and Android APK.",
   "scripts": {
     "prepare:web": "node scripts/prepare-web.mjs",
+    "check:frontend": "node scripts/check-inline-js.mjs",
     "android:add": "npm run prepare:web && cap add android",
     "android:sync": "npm run prepare:web && cap sync android",
     "android:build": "npm run android:sync && cd android && gradlew.bat assembleDebug"
