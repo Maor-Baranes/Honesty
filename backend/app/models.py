@@ -115,6 +115,20 @@ class Report(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 
+class MatchOutcome(db.Model):
+    __tablename__ = "match_outcomes"
+    __table_args__ = (db.UniqueConstraint("match_id", "user_id",
+                                          name="uq_match_outcome_user"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    match_id = db.Column(db.Integer, db.ForeignKey("matches.id", ondelete="CASCADE"),
+                         nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    outcome = db.Column(db.String(20), nullable=False)  # met | did_not_work
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 class VerificationRequest(db.Model):
     __tablename__ = "verification_requests"
 
