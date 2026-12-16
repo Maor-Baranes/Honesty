@@ -40,6 +40,8 @@ def test_health(client):
 def test_mutual_like_counts_as_one_interest(client):
     a_id, a = create_user(client, "a@example.com")
     b_id, b = create_user(client, "b@example.com")
+    set_profile(client, a, "m")
+    set_profile(client, b, "f")
 
     first = client.post("/api/interactions", headers=a, json={
         "target_id": b_id, "action": "like"
@@ -68,6 +70,12 @@ def test_five_interest_cap_blocks_sixth_incoming_like(client):
         create_user(client, f"actor{i}@example.com")
         for i in range(6)
     ]
+    fillers = [create_user(client, f"actor-filler{i}@example.com") for i in range(5)]
+    set_profile(client, target, "f")
+    for _, headers in actors:
+        set_profile(client, headers, "m")
+    for _, headers in fillers:
+        set_profile(client, headers, "f")
 
     for actor_id, headers in actors[:5]:
         response = client.post("/api/interactions", headers=headers, json={
