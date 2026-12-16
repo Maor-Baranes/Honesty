@@ -1,4 +1,6 @@
+import hmac
 import os
+import random
 from datetime import timedelta
 
 from flask import Blueprint, jsonify, request
@@ -7,7 +9,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
 from . import db
-from .models import User, Profile, Swipe, Match, Message, utcnow
+from .models import User, Profile, Swipe, Match, Message, Block, Report, VerificationRequest, utcnow
 
 api = Blueprint("api", __name__)
 MAX_INTERESTS = 5
@@ -19,10 +21,51 @@ def current_user():
 
 
 def active_match_query(user_id):
+    # Expired conversations stop occupying slots even before either user opens Matches.
+    cutoff = utcnow() - MATCH_TTL
     return Match.query.filter(
         Match.ended_at.is_(None),
+        Match.last_message_at > cutoff,
         or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
     )
+
+
+def is_blocked_either_way(user_a, user_b):
+    return Block.query.filter(or_(
+        and_(Block.blocker_id == user_a, Block.blocked_id == user_b),
+        and_(Block.blocker_id == user_b, Block.blocked_id == user_a),
+    )).first() is not None
+
+
+def balanced_discovery_ids(viewer_id):
+    # Only the largest equal-sized cohort (oldest complete visible profiles) is
+    # discoverable. Surplus profiles remain registered but are not exposed until
+    # the smaller side catches up.
+    profiles = Profile.query.join(User, User.id == Profile.user_id).filter(
+        Profile.is_visible.is_(True),
+    ).order_by(User.created_at.asc(), Profile.user_id.asc()).all()
+    eligible = {"f": [], "m": []}
+    for profile in profiles:
+        sex = (profile.details or {}).get("sex")
+        if sex in eligible and not is_blocked_either_way(viewer_id, profile.user_id):
+            eligible[sex].append(profile.user_id)
+    cohort_size = min(len(eligible["f"]), len(eligible["m"]))
+    return set(eligible["f"][:cohort_size] + eligible["m"][:cohort_size])
+
+
+def passes_must_haves(viewer, candidate):
+    viewer_details = viewer.details or {}
+    candidate_details = candidate.details or {}
+    viewer_traits = set((viewer_details.get("mine") or []) + (viewer_details.get("flaws") or []))
+    candidate_traits = set((candidate_details.get("mine") or []) + (candidate_details.get("flaws") or []))
+    viewer_red = set(viewer_details.get("red") or [])
+    candidate_red = set(candidate_details.get("red") or [])
+    if viewer_red.intersection(candidate_traits):
+        return False
+    if candidate_red.intersection(viewer_traits):
+        return False
+    required = (viewer.preferences or {}).get("mustHave") or []
+    return all(item in set(candidate_details.get("mine") or []) for item in required)
 
 
 def as_utc(value):
@@ -56,6 +99,14 @@ def interest_load(user_id):
 def serialize_profile(profile):
     if profile is None:
         return None
+    details = dict(profile.details or {})
+    latest_verification = VerificationRequest.query.filter_by(
+        user_id=profile.user_id
+    ).order_by(VerificationRequest.submitted_at.desc()).first()
+    verification_status = latest_verification.status if latest_verification else "unverified"
+    # Verification is server-controlled; profile JSON can never grant the badge.
+    details["verifyConfirmed"] = verification_status == "approved"
+    details["verificationStatus"] = verification_status
     return {
         "id": profile.user_id,
         "name": profile.name,
@@ -65,7 +116,8 @@ def serialize_profile(profile):
         "country": profile.country,
         "photo_urls": profile.photo_urls or [],
         "preferences": profile.preferences or {},
-        "details": profile.details or {},
+        "details": details,
+        "verification_status": verification_status,
     }
 
 
@@ -173,11 +225,35 @@ def update_profile():
     for field, limit in (("bio", 1000), ("city", 100), ("country", 100)):
         if field in data:
             setattr(profile, field, str(data[field]).strip()[:limit])
-    for field in ("photo_urls", "preferences", "details"):
-        if field in data:
-            setattr(profile, field, data[field])
+    if "photo_urls" in data:
+        photos = data["photo_urls"]
+        if not isinstance(photos, list) or len(photos) > 2 or any(
+            not isinstance(url, str) or len(url) > 1500000 for url in photos
+        ):
+            return jsonify({"error": "Use up to two valid profile photo files."}), 400
+        profile.photo_urls = photos
+    if "preferences" in data:
+        preferences = data["preferences"]
+        if not isinstance(preferences, dict):
+            return jsonify({"error": "Preferences must be an object."}), 400
+        must_have = preferences.get("mustHave", [])
+        if not isinstance(must_have, list) or len(must_have) > 15 or any(
+            not isinstance(item, str) or len(item) > 80 for item in must_have
+        ):
+            return jsonify({"error": "Must-have preferences are invalid."}), 400
+        profile.preferences = {**preferences, "mustHave": list(dict.fromkeys(must_have))}
+    if "details" in data:
+        details = data["details"]
+        if not isinstance(details, dict):
+            return jsonify({"error": "Profile details must be an object."}), 400
+        details = dict(details)
+        details.pop("verifyConfirmed", None)
+        details.pop("verificationStatus", None)
+        profile.details = details
     if "is_visible" in data:
-        profile.is_visible = bool(data["is_visible"])
+        if not isinstance(data["is_visible"], bool):
+            return jsonify({"error": "is_visible must be true or false."}), 400
+        profile.is_visible = data["is_visible"]
     db.session.add(profile)
     db.session.commit()
     return jsonify({"profile": serialize_profile(profile)})
@@ -187,17 +263,32 @@ def update_profile():
 @jwt_required()
 def discover():
     viewer_id = int(get_jwt_identity())
+    viewer = db.session.get(Profile, viewer_id)
+    if not viewer or (viewer.details or {}).get("sex") not in ("f", "m"):
+        return jsonify({"profiles": [], "balance": {"status": "complete_profile_required"}})
     already_seen = db.session.query(Swipe.to_user_id).filter(
         Swipe.from_user_id == viewer_id
     )
+    cohort_ids = balanced_discovery_ids(viewer_id)
     profiles = Profile.query.filter(
         Profile.user_id != viewer_id,
+        Profile.user_id.in_(cohort_ids),
         Profile.is_visible.is_(True),
         ~Profile.user_id.in_(already_seen),
-    ).limit(100).all()
+    ).order_by(Profile.user_id.asc()).limit(300).all()
     visible = [serialize_profile(p) for p in profiles
-               if interest_load(p.user_id) < MAX_INTERESTS]
-    return jsonify({"profiles": visible})
+               if interest_load(p.user_id) < MAX_INTERESTS
+               and passes_must_haves(viewer, p)]
+    counts = {"f": 0, "m": 0}
+    for profile_id in cohort_ids:
+        profile = db.session.get(Profile, profile_id)
+        sex = (profile.details or {}).get("sex") if profile else None
+        if sex in counts:
+            counts[sex] += 1
+    return jsonify({"profiles": visible, "balance": {
+        "status": "balanced" if counts["f"] == counts["m"] else "waiting",
+        "discoverable_female": counts["f"], "discoverable_male": counts["m"],
+    }})
 
 
 @api.post("/interactions")
@@ -221,19 +312,24 @@ def interact():
             select(User).where(User.id.in_([actor_id, target_id]))
             .order_by(User.id).with_for_update()
         ).scalars().all()
+        if is_blocked_either_way(actor_id, target_id):
+            db.session.rollback()
+            return jsonify({"error": "This profile is unavailable."}), 404
         existing = Swipe.query.filter_by(from_user_id=actor_id, to_user_id=target_id).first()
         if existing:
             return jsonify({"error": "You've already made a decision on this profile."}), 409
-        if action == "like" and interest_load(target_id) >= MAX_INTERESTS:
+        reciprocal = Swipe.query.filter_by(
+            from_user_id=target_id, to_user_id=actor_id, action="like"
+        ).first()
+        # Liking back converts the already occupied incoming-like slot into a
+        # match, so it remains legal even when either side is at five.
+        if action == "like" and not reciprocal and interest_load(target_id) >= MAX_INTERESTS:
             db.session.rollback()
             return jsonify({"error": "This person has reached the limit of 5 incoming interests."}), 409
 
         swipe = Swipe(from_user_id=actor_id, to_user_id=target_id, action=action)
         db.session.add(swipe)
         db.session.flush()
-        reciprocal = Swipe.query.filter_by(
-            from_user_id=target_id, to_user_id=actor_id, action="like"
-        ).first()
         match_data = None
         if action == "like" and reciprocal:
             low, high = sorted((actor_id, target_id))
@@ -268,7 +364,7 @@ def incoming_likes():
         existing_match = Match.query.filter_by(
             user_low_id=low, user_high_id=high
         ).first()
-        if reciprocal or existing_match:
+        if reciprocal or existing_match or is_blocked_either_way(user_id, swipe.from_user_id):
             continue
         results.append({
             "swipe_id": swipe.id,
@@ -313,12 +409,183 @@ def reject_incoming_like(swipe_id):
         raise
 
 
+@api.post("/users/<int:target_id>/block")
+@jwt_required()
+def block_user(target_id):
+    user_id = int(get_jwt_identity())
+    if target_id == user_id or not db.session.get(User, target_id):
+        return jsonify({"error": "Profile not found."}), 404
+    existing = Block.query.filter_by(blocker_id=user_id, blocked_id=target_id).first()
+    if not existing:
+        db.session.add(Block(blocker_id=user_id, blocked_id=target_id))
+    low, high = sorted((user_id, target_id))
+    match = Match.query.filter_by(user_low_id=low, user_high_id=high, ended_at=None).first()
+    if match:
+        match.ended_at = utcnow()
+        match.ended_reason = "blocked"
+    db.session.commit()
+    return jsonify({"status": "blocked"})
+
+
+@api.delete("/users/<int:target_id>/block")
+@jwt_required()
+def unblock_user(target_id):
+    user_id = int(get_jwt_identity())
+    Block.query.filter_by(blocker_id=user_id, blocked_id=target_id).delete()
+    db.session.commit()
+    return jsonify({"status": "unblocked"})
+
+
+@api.get("/blocks")
+@jwt_required()
+def list_blocks():
+    user_id = int(get_jwt_identity())
+    rows = Block.query.filter_by(blocker_id=user_id).order_by(Block.created_at.desc()).all()
+    profiles = [serialize_profile(db.session.get(Profile, row.blocked_id)) for row in rows]
+    return jsonify({"blocked": [p for p in profiles if p]})
+
+
+@api.post("/reports")
+@jwt_required()
+def create_report():
+    user_id = int(get_jwt_identity())
+    data = request.get_json(silent=True) or {}
+    try:
+        reported_id = int(data.get("reported_user_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "reported_user_id is required."}), 400
+    if reported_id == user_id or not db.session.get(User, reported_id):
+        return jsonify({"error": "Reported profile not found."}), 404
+    reason = str(data.get("reason", "")).strip()[:80]
+    description = str(data.get("description", "")).strip()[:2000]
+    if not reason:
+        return jsonify({"error": "Choose a report reason."}), 400
+    match_id = data.get("match_id")
+    if match_id is not None:
+        try:
+            match_id = int(match_id)
+        except (TypeError, ValueError):
+            return jsonify({"error": "match_id must be an integer."}), 400
+        match = get_authorized_match(match_id, user_id)
+        if not match or reported_id not in (match.user_low_id, match.user_high_id):
+            return jsonify({"error": "That report is not associated with your match."}), 403
+    db.session.add(Report(reporter_id=user_id, reported_user_id=reported_id,
+                          match_id=match_id, reason=reason, description=description))
+    db.session.commit()
+    return jsonify({"status": "received"}), 201
+
+
+@api.post("/verification/request")
+@jwt_required()
+def request_verification():
+    user_id = int(get_jwt_identity())
+    data = request.get_json(silent=True) or {}
+    method = str(data.get("method", "")).strip()
+    allowed = {"Live Selfie Liveness Check", "Government ID / Passport Verification"}
+    if method not in allowed:
+        return jsonify({"error": "Choose a supported verification method."}), 400
+    current = VerificationRequest.query.filter_by(user_id=user_id).order_by(
+        VerificationRequest.submitted_at.desc()
+    ).first()
+    if current and current.status == "pending":
+        return jsonify({"status": "pending", "request_id": current.id})
+    row = VerificationRequest(user_id=user_id, method=method)
+    db.session.add(row)
+    db.session.commit()
+    return jsonify({"status": "pending", "request_id": row.id}), 201
+
+
+def require_admin():
+    expected = os.getenv("ADMIN_REVIEW_TOKEN", "")
+    supplied = request.headers.get("X-Admin-Token", "")
+    return bool(expected) and hmac.compare_digest(expected, supplied)
+
+
+@api.get("/admin/verifications")
+def admin_verifications():
+    if not require_admin():
+        return jsonify({"error": "Not found."}), 404
+    rows = VerificationRequest.query.filter_by(status="pending").order_by(
+        VerificationRequest.submitted_at.asc()
+    ).all()
+    return jsonify({"requests": [{
+        "id": row.id, "user_id": row.user_id, "method": row.method,
+        "submitted_at": as_utc(row.submitted_at).isoformat(),
+    } for row in rows]})
+
+
+@api.post("/admin/verifications/<int:request_id>")
+def review_verification(request_id):
+    if not require_admin():
+        return jsonify({"error": "Not found."}), 404
+    data = request.get_json(silent=True) or {}
+    status = data.get("status")
+    if status not in ("approved", "rejected"):
+        return jsonify({"error": "status must be approved or rejected."}), 400
+    row = db.session.get(VerificationRequest, request_id)
+    if not row or row.status != "pending":
+        return jsonify({"error": "Pending request not found."}), 404
+    row.status = status
+    row.reviewer_note = str(data.get("note", "")).strip()[:500]
+    row.reviewed_at = utcnow()
+    db.session.commit()
+    return jsonify({"status": row.status})
+
+
+@api.delete("/me")
+@jwt_required()
+def delete_account():
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Account not found."}), 404
+    db.session.delete(user)
+    db.session.commit()
+    return jsonify({"status": "deleted"})
+
+
+@api.post("/discover/blind-date")
+@jwt_required()
+def blind_date():
+    user_id = int(get_jwt_identity())
+    viewer = db.session.get(Profile, user_id)
+    if not viewer:
+        return jsonify({"error": "Complete your profile first."}), 400
+    if interest_load(user_id) >= MAX_INTERESTS:
+        return jsonify({"error": "Your five interest slots are full."}), 409
+    already_seen = db.session.query(Swipe.to_user_id).filter(Swipe.from_user_id == user_id)
+    cohort_ids = balanced_discovery_ids(user_id)
+    candidates = Profile.query.filter(
+        Profile.user_id != user_id,
+        Profile.user_id.in_(cohort_ids),
+        Profile.is_visible.is_(True),
+        ~Profile.user_id.in_(already_seen),
+    ).all()
+    candidates = [p for p in candidates
+                  if not is_blocked_either_way(user_id, p.user_id)
+                  and interest_load(p.user_id) < MAX_INTERESTS
+                  and passes_must_haves(viewer, p)
+                  and not Swipe.query.filter_by(from_user_id=p.user_id, to_user_id=user_id).first()]
+    if not candidates:
+        return jsonify({"error": "No eligible blind-date participants are available right now."}), 404
+    candidate = random.choice(candidates)
+    low, high = sorted((user_id, candidate.user_id))
+    db.session.add(Swipe(from_user_id=user_id, to_user_id=candidate.user_id, action="like"))
+    db.session.add(Swipe(from_user_id=candidate.user_id, to_user_id=user_id, action="like"))
+    match = Match(user_low_id=low, user_high_id=high)
+    db.session.add(match)
+    db.session.commit()
+    return jsonify({"match_id": match.id, "status": "matched"}), 201
+
+
 @api.get("/matches")
 @jwt_required()
 def list_matches():
     user_id = int(get_jwt_identity())
     now = utcnow()
-    matches = active_match_query(user_id).all()
+    matches = Match.query.filter(
+        Match.ended_at.is_(None),
+        or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
+    ).all()
     for match in matches:
         if as_utc(match.last_message_at) + MATCH_TTL <= now:
             match.ended_at = now
@@ -336,6 +603,10 @@ def get_authorized_match(match_id, user_id):
     if match and match.ended_at is None and as_utc(match.last_message_at) + MATCH_TTL <= utcnow():
         match.ended_at = utcnow()
         match.ended_reason = "expired"
+        db.session.commit()
+    if match and match.ended_at is None and is_blocked_either_way(match.user_low_id, match.user_high_id):
+        match.ended_at = utcnow()
+        match.ended_reason = "blocked"
         db.session.commit()
     return match
 
