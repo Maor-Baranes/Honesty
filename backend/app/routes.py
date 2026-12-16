@@ -82,6 +82,10 @@ def interest_load(user_id):
     pending = db.session.query(func.count(incoming.id)).filter(
         incoming.to_user_id == user_id,
         incoming.action == "like",
+        ~db.session.query(Block.id).filter(or_(
+            and_(Block.blocker_id == user_id, Block.blocked_id == incoming.from_user_id),
+            and_(Block.blocker_id == incoming.from_user_id, Block.blocked_id == user_id),
+        )).exists(),
         ~db.session.query(reciprocal.id).filter(
             reciprocal.from_user_id == user_id,
             reciprocal.to_user_id == incoming.from_user_id,
@@ -578,6 +582,12 @@ def review_report(report_id):
         reported_profile = db.session.get(Profile, row.reported_user_id)
         if reported_profile:
             reported_profile.is_visible = False
+        Match.query.filter(
+            Match.ended_at.is_(None),
+            or_(Match.user_low_id == row.reported_user_id,
+                Match.user_high_id == row.reported_user_id),
+        ).update({Match.ended_at: utcnow(), Match.ended_reason: "moderation"},
+                 synchronize_session=False)
     db.session.commit()
     return jsonify({"status": row.status})
 
