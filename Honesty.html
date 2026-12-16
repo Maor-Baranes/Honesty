@@ -1458,6 +1458,10 @@
     });
     state.M = {};
     apiMatches.forEach(m => {
+      // Matched users disappear from Discover and incoming likes, but their
+      // profiles are still needed to render the Matches list and chat header.
+      const matchedUser = apiProfileToView(m.other);
+      state.U[matchedUser.id] = matchedUser;
       const otherId = String(m.other.id);
       const key = pairId(state.uid, otherId);
       const last = Date.parse(m.last_message_at) || now();
