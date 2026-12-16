@@ -375,7 +375,7 @@ def test_discovery_cohort_is_independent_of_viewer_blocks(client):
 def test_profile_outside_balanced_cohort_cannot_discover(client):
     _, oldest_male = create_user(client, "cohort-old-m@example.com")
     _, surplus_male = create_user(client, "cohort-surplus-m@example.com")
-    _, female = create_user(client, "cohort-only-f@example.com")
+    female_id, female = create_user(client, "cohort-only-f@example.com")
     set_profile(client, oldest_male, "m")
     set_profile(client, surplus_male, "m")
     set_profile(client, female, "f")
@@ -384,6 +384,10 @@ def test_profile_outside_balanced_cohort_cannot_discover(client):
     assert result["profiles"] == []
     assert result["balance"]["your_profile_in_cohort"] is False
     assert result["balance"]["status"] == "waiting"
+    bypass = client.post("/api/interactions", headers=surplus_male, json={
+        "target_id": female_id, "action": "like"
+    })
+    assert bypass.status_code == 409
 
 
 def test_interactions_enforce_both_users_must_have_and_age_preferences(client):
