@@ -138,6 +138,17 @@ def test_message_requires_a_match_and_expires_after_48_hours(client):
     expired = client.get(f"/api/matches/{match_id}/messages", headers=a)
     assert expired.status_code == 410
 
+    history = client.get("/api/matches/history", headers=a).get_json()["history"]
+    assert len(history) == 1
+    assert history[0]["id"] == match_id
+    recorded = client.post(f"/api/matches/{match_id}/outcome", headers=a,
+                           json={"outcome": "met"})
+    assert recorded.status_code == 201
+    duplicate = client.post(f"/api/matches/{match_id}/outcome", headers=a,
+                            json={"outcome": "did_not_work"})
+    assert duplicate.status_code == 409
+    assert client.get("/api/matches/history", headers=a).get_json()["history"][0]["outcome"] == "met"
+
 
 def set_profile(client, headers, sex, *, mine=None, red=None, preferences=None, verify=False):
     response = client.put("/api/me/profile", headers=headers, json={
