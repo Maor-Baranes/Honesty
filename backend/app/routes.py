@@ -419,14 +419,22 @@ def interact():
         if is_blocked_either_way(actor_id, target_id):
             db.session.rollback()
             return jsonify({"error": "This profile is unavailable."}), 404
+        actor_profile = db.session.get(Profile, actor_id)
+        target_profile = db.session.get(Profile, target_id)
+        if not actor_profile or not target_profile:
+            db.session.rollback()
+            return jsonify({"error": "Complete both profiles before interacting."}), 409
         if action == "like":
-            actor_profile = db.session.get(Profile, actor_id)
-            target_profile = db.session.get(Profile, target_id)
-            if not actor_profile or not target_profile or not passes_mutual_preferences(
-                actor_profile, target_profile
+            cohort_ids = balanced_discovery_ids(actor_id)
+            if (
+                actor_id not in cohort_ids
+                or target_id not in cohort_ids
+                or (actor_profile.details or {}).get("sex") not in ("f", "m")
+                or (target_profile.details or {}).get("sex") not in ("f", "m")
+                or not passes_mutual_preferences(actor_profile, target_profile)
             ):
                 db.session.rollback()
-                return jsonify({"error": "This profile does not meet both users' preferences."}), 409
+                return jsonify({"error": "This profile does not meet discovery eligibility or both users' preferences."}), 409
         existing = Swipe.query.filter_by(from_user_id=actor_id, to_user_id=target_id).first()
         if existing:
             return jsonify({"error": "You've already made a decision on this profile."}), 409
