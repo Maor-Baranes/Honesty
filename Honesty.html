@@ -1911,6 +1911,9 @@
     }
 
     // Main App Navigation & Views
+    if (apiMode && ['ai_swiper', 'ai_matchmaker', 'speed_dating'].includes(state.searchPrefs.mode)) {
+      state.searchPrefs.mode = 'swipe';
+    }
     const mode = state.searchPrefs.mode;
     const candidates = getCandidates(false);
     const currentPerson = candidates[0];
