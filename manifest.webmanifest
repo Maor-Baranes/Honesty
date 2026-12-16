@@ -4,6 +4,6 @@
   "start_url": "./",
   "display": "standalone",
   "background_color": "#fbf5ed",
-  "theme_color": "#fbf5ed",
+  "theme_color": "#f06400",
   "icons": []
 }
