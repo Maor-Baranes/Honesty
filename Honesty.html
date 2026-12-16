@@ -1600,6 +1600,12 @@
         apiMode = false; state.step = 'phone'; render();
       } else if (action === 'logout') {
         apiLogout();
+      } else if (action === 'like-back') {
+        await apiPerformSwipe(true, id);
+      } else if (action === 'reject-like') {
+        await apiRequest('/likes/incoming/' + Number(id) + '/reject', {method:'POST',body:'{}'});
+        await apiSyncAfterAction();
+        toast('Like rejected. Your slot is free.');
       }
     } catch (err) {
       apiError = err.message || 'Something went wrong.';
@@ -1907,6 +1913,19 @@
       const myMatches = Object.values(state.M)
         .filter(m => m.a === state.uid || m.b === state.uid)
         .sort((a, b) => b.last - a.last);
+
+      if (apiMode && apiIncomingLikes.length) {
+        bodyHtml += '<h3>Incoming likes (' + apiIncomingLikes.length + ')</h3>';
+        bodyHtml += apiIncomingLikes.map(item => {
+          const person = apiProfileToView(item.profile);
+          return `<div class="panel" style="display:flex;align-items:center;gap:10px">
+            <img class="av" src="${safeImg(person.photos[0])}" alt="">
+            <span style="flex:1;min-width:0"><b>${esc(person.name)}</b><br><small>${esc(person.age)} · ${esc(person.city || '')}</small></span>
+            <button type="button" class="go" style="margin:0;padding:8px 10px" data-api="like-back" data-id="${esc(person.id)}">Like back</button>
+            <button type="button" class="ghost" style="margin:0;padding:8px 10px" data-api="reject-like" data-id="${esc(item.swipe_id)}">Reject</button>
+          </div>`;
+        }).join('');
+      }
 
       bodyHtml += myMatches.map(m => {
         const other = all[m.a === state.uid ? m.b : m.a];
