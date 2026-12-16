@@ -24,6 +24,7 @@ Health check: `/api/health`.
 - `POST /api/likes/incoming/:swipe_id/reject` — reject an incoming like and free its slot.
 - `POST /api/discover/blind-date` — random eligible blind-date match.
 - `GET /api/matches`, `GET /api/matches/:id/messages`, `POST /api/matches/:id/messages`, `POST /api/matches/:id/end` — matches and chat.
+- `GET /api/matches/history`, `POST /api/matches/:id/outcome` — past conversations and private outcome tracking (`met` / `did_not_work`).
 - `POST /api/users/:id/block`, `DELETE /api/users/:id/block`, `GET /api/blocks` — block and unblock.
 - `POST /api/reports` — submit a safety report.
 - `POST /api/verification/request` — request manual identity review.
