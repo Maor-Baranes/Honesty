@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 
 from flask import Blueprint, jsonify, request
@@ -92,6 +93,8 @@ def health():
 @api.post("/auth/email")
 def email_only_auth():
     """Temporary testing login: email is the sole identifier; not safe for public use."""
+    if os.getenv("ENABLE_UNSAFE_EMAIL_LOGIN", "false").lower() != "true":
+        return jsonify({"error": "This temporary login method is disabled."}), 404
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
     name = str(data.get("name", "")).strip()[:60]
