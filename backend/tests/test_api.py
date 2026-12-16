@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 
 from app import create_app, db
 from app.models import Match, Profile, Report, VerificationRequest, utcnow
@@ -382,7 +383,7 @@ def test_interactions_enforce_both_users_must_have_and_age_preferences(client):
 def test_health_check_reports_database_failure(client, monkeypatch):
     class BrokenSession:
         def execute(self, statement):
-            raise RuntimeError("database unavailable")
+            raise SQLAlchemyError("database unavailable")
 
         def rollback(self):
             pass
