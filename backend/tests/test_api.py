@@ -9,6 +9,7 @@ from datetime import timedelta
 def client():
     app = create_app({
         "TESTING": True,
+        "RATELIMIT_ENABLED": False,
         "SQLALCHEMY_DATABASE_URI": "sqlite://",
         "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
         "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
