@@ -107,7 +107,7 @@ def test_rejecting_incoming_like_frees_slot_and_allows_sixth_like(client):
     assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
 
     duplicate = client.post(f"/api/likes/incoming/{rejected_id}/reject", headers=target, json={})
-    assert duplicate.status_code == 404
+    assert duplicate.status_code == 409
 
 
 def test_message_requires_a_match_and_expires_after_48_hours(client):
