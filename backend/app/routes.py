@@ -535,16 +535,30 @@ def block_user(target_id):
     user_id = int(get_jwt_identity())
     if target_id == user_id or not db.session.get(User, target_id):
         return jsonify({"error": "Profile not found."}), 404
-    existing = Block.query.filter_by(blocker_id=user_id, blocked_id=target_id).first()
-    if not existing:
-        db.session.add(Block(blocker_id=user_id, blocked_id=target_id))
-    low, high = sorted((user_id, target_id))
-    match = Match.query.filter_by(user_low_id=low, user_high_id=high, ended_at=None).first()
-    if match:
-        match.ended_at = utcnow()
-        match.ended_reason = "blocked"
-    db.session.commit()
-    return jsonify({"status": "blocked"})
+    try:
+        # Use the same account locks as likes and rejections. This makes a block
+        # atomic with respect to a concurrent like or match involving either user.
+        db.session.execute(
+            select(User).where(User.id.in_([user_id, target_id]))
+            .order_by(User.id).with_for_update()
+        ).scalars().all()
+        existing = Block.query.filter_by(
+            blocker_id=user_id, blocked_id=target_id
+        ).first()
+        if not existing:
+            db.session.add(Block(blocker_id=user_id, blocked_id=target_id))
+        low, high = sorted((user_id, target_id))
+        match = Match.query.filter_by(
+            user_low_id=low, user_high_id=high, ended_at=None
+        ).first()
+        if match:
+            match.ended_at = utcnow()
+            match.ended_reason = "blocked"
+        db.session.commit()
+        return jsonify({"status": "blocked"})
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 @api.delete("/users/<int:target_id>/block")
