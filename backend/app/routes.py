@@ -9,7 +9,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
 from . import db, limiter
-from .models import User, Profile, Swipe, Match, Message, Block, Report, VerificationRequest, utcnow
+from .models import User, Profile, Swipe, Match, Message, Block, Report, MatchOutcome, VerificationRequest, utcnow
 
 api = Blueprint("api", __name__)
 MAX_INTERESTS = 5
@@ -651,7 +651,9 @@ def delete_account():
         Match.user_low_id == user_id, Match.user_high_id == user_id
     )).all()]
     if match_ids:
+        MatchOutcome.query.filter(MatchOutcome.match_id.in_(match_ids)).delete(synchronize_session=False)
         Message.query.filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
+    MatchOutcome.query.filter_by(user_id=user_id).delete(synchronize_session=False)
     Match.query.filter(or_(Match.user_low_id == user_id, Match.user_high_id == user_id)).delete(synchronize_session=False)
     Swipe.query.filter(or_(Swipe.from_user_id == user_id, Swipe.to_user_id == user_id)).delete(synchronize_session=False)
     Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id)).delete(synchronize_session=False)
@@ -721,6 +723,69 @@ def blind_date():
         db.session.rollback()
         raise
     return jsonify({"match_id": match.id, "status": "matched"}), 201
+
+
+@api.get("/matches/history")
+@jwt_required()
+def match_history():
+    user_id = int(get_jwt_identity())
+    now = utcnow()
+    stale = Match.query.filter(
+        Match.ended_at.is_(None),
+        Match.last_message_at <= now - MATCH_TTL,
+        or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
+    ).all()
+    for match in stale:
+        match.ended_at = now
+        match.ended_reason = "expired"
+    if stale:
+        db.session.commit()
+
+    rows = Match.query.filter(
+        Match.ended_at.is_not(None),
+        Match.ended_reason.in_(("expired", "unmatched")),
+        or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
+    ).order_by(Match.ended_at.desc()).limit(50).all()
+    results = []
+    for match in rows:
+        other_id = match.user_high_id if match.user_low_id == user_id else match.user_low_id
+        outcome = MatchOutcome.query.filter_by(match_id=match.id, user_id=user_id).first()
+        results.append({
+            "id": match.id,
+            "other": serialize_profile(db.session.get(Profile, other_id)),
+            "ended_at": as_utc(match.ended_at).isoformat(),
+            "reason": match.ended_reason,
+            "outcome": outcome.outcome if outcome else None,
+        })
+    return jsonify({"history": results})
+
+
+@api.post("/matches/<int:match_id>/outcome")
+@jwt_required()
+def record_match_outcome(match_id):
+    user_id = int(get_jwt_identity())
+    match = Match.query.filter(
+        Match.id == match_id,
+        or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
+    ).first()
+    if not match:
+        return jsonify({"error": "Match not found."}), 404
+    if match.ended_at is None and as_utc(match.last_message_at) + MATCH_TTL <= utcnow():
+        match.ended_at = utcnow()
+        match.ended_reason = "expired"
+        db.session.commit()
+    if match.ended_at is None or match.ended_reason not in ("expired", "unmatched"):
+        return jsonify({"error": "Outcomes can be recorded after an expired or ended conversation."}), 409
+    data = request.get_json(silent=True) or {}
+    outcome = data.get("outcome")
+    if outcome not in ("met", "did_not_work"):
+        return jsonify({"error": "outcome must be 'met' or 'did_not_work'."}), 400
+    existing = MatchOutcome.query.filter_by(match_id=match.id, user_id=user_id).first()
+    if existing:
+        return jsonify({"error": "You have already recorded an outcome for this conversation."}), 409
+    db.session.add(MatchOutcome(match_id=match.id, user_id=user_id, outcome=outcome))
+    db.session.commit()
+    return jsonify({"status": "recorded", "outcome": outcome}), 201
 
 
 @api.get("/matches")
