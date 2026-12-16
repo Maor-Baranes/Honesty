@@ -84,3 +84,45 @@ class Message(db.Model):
                           nullable=False, index=True)
     body = db.Column(db.String(2000), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Block(db.Model):
+    __tablename__ = "blocks"
+    __table_args__ = (db.UniqueConstraint("blocker_id", "blocked_id",
+                                          name="uq_block_direction"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    blocker_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                           nullable=False, index=True)
+    blocked_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                           nullable=False, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Report(db.Model):
+    __tablename__ = "reports"
+
+    id = db.Column(db.Integer, primary_key=True)
+    reporter_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"),
+                            nullable=True, index=True)
+    reported_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"),
+                                 nullable=True, index=True)
+    match_id = db.Column(db.Integer, db.ForeignKey("matches.id", ondelete="SET NULL"),
+                         nullable=True, index=True)
+    reason = db.Column(db.String(80), nullable=False)
+    description = db.Column(db.String(2000), nullable=False, default="")
+    status = db.Column(db.String(20), nullable=False, default="open")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class VerificationRequest(db.Model):
+    __tablename__ = "verification_requests"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    method = db.Column(db.String(80), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    reviewer_note = db.Column(db.String(500), nullable=False, default="")
+    submitted_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    reviewed_at = db.Column(db.DateTime(timezone=True), nullable=True)
