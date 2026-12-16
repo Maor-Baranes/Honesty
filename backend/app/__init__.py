@@ -56,6 +56,16 @@ def create_app(test_config=None):
     CORS(app, resources={r"/api/*": {"origins": origins}})
 
     from . import models  # noqa: F401
+
+    @jwt.token_in_blocklist_loader
+    def reject_deleted_accounts(jwt_header, jwt_payload):
+        from .models import User
+        try:
+            user_id = int(jwt_payload.get("sub"))
+        except (TypeError, ValueError):
+            return True
+        return db.session.get(User, user_id) is None
+
     # Create newly introduced auxiliary tables on existing deployments without
     # altering existing tables. Existing column changes remain migration-managed.
     with app.app_context():
