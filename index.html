@@ -1317,8 +1317,8 @@
               Pending incoming likes and active matches share 5 total slots. A mutual match replaces the pending like; it does not count twice. At 5 total, your profile is hidden until a slot opens.
             </div>
             <div class="rule-row">
-              <b>48-Hour Silence &amp; Conduct Penalties</b>
-              Silence for 48h in a match leads to automatic unmatch. Ghosting, or doing what a match has requested to avoid, carries account penalties.
+              <b>48-Hour Conversation Window</b>
+              A match expires after 48 hours without a new message. The expired match releases its slot for both people.
             </div>
 
             <h3>Standard Modes</h3>
@@ -1484,6 +1484,7 @@
     });
     if (apiDraftUserId !== state.uid) { D = apiProfile.sex ? copyProfileToDraft(apiProfile) : Object.assign(emptyDraft(), apiProfile); apiDraftUserId = state.uid; }
     if (apiPrefsUserId !== state.uid) { state.searchPrefs = Object.assign({}, state.searchPrefs, apiProfile.preferences || {}); apiPrefsUserId = state.uid; }
+    if (D && D.verificationStatus !== apiProfile.verificationStatus) D.verificationStatus = apiProfile.verificationStatus;
   }
 
   let apiActiveMatchId = null;
@@ -1608,17 +1609,20 @@
   }
 
   async function apiPoll() {
-    if (!apiMode || !apiToken || apiPollBusy) return;
+    if (!apiMode || !apiToken || apiPollBusy || (!activeChatId && activeTab !== 'matches')) return;
     apiPollBusy = true;
     try {
-      const wasInChat = Boolean(activeChatId);
-      const oldMessageCount = wasInChat ? (state.MSGS[activeChatId] || []).length : 0;
-      await apiRefreshAll();
-      if (wasInChat && activeChatId) {
-        const match = state.M[activeChatId];
+      const chatKey = activeChatId;
+      if (chatKey) {
+        const oldMessageCount = (state.MSGS[chatKey] || []).length;
+        await apiLoadMatches();
+        apiSyncState();
+        const match = state.M[chatKey];
         if (!match) {
           activeChatId = null;
           activeTab = 'matches';
+          await apiLoadIncomingLikes();
+          apiSyncState();
           toast('This match has ended or expired.');
           render();
           return;
@@ -1626,7 +1630,7 @@
         const data = await apiRequest('/matches/' + match.apiId + '/messages');
         const next = (data.messages || []).map(x => ({from:String(x.sender_id),t:Date.parse(x.created_at)||now(),text:x.body}));
         const changed = next.length !== oldMessageCount;
-        state.MSGS[activeChatId] = next;
+        state.MSGS[chatKey] = next;
         const log = $('#log');
         if (changed && log) {
           const other = state.U[match.a === state.uid ? match.b : match.a];
@@ -1634,14 +1638,17 @@
             `<p style="text-align:center"><small>Say hello to ${esc(other?.name || 'your match')}.</small></p>`;
           log.scrollTop = log.scrollHeight;
         }
-      } else if (activeTab === 'matches') {
+      } else {
+        await Promise.all([apiLoadMatches(), apiLoadIncomingLikes()]);
+        apiSyncState();
         render();
       }
     } catch (err) {
       if (/expired|conversation/i.test(err.message || '') && activeChatId) {
         activeChatId = null;
         activeTab = 'matches';
-        await apiRefreshAll();
+        await Promise.all([apiLoadMatches(), apiLoadIncomingLikes()]);
+        apiSyncState();
         render();
       }
     } finally {
@@ -1682,6 +1689,13 @@
         await apiRequest('/me', {method:'DELETE'});
         apiLogout();
         toast('Account deleted.');
+      } else if (action === 'change-password') {
+        const current_password = $('#currentPassword')?.value || '';
+        const new_password = $('#newPassword')?.value || '';
+        await apiRequest('/me/password', {method:'PUT',body:JSON.stringify({current_password,new_password})});
+        $('#currentPassword').value = '';
+        $('#newPassword').value = '';
+        toast('Password changed.');
       }
     } catch (err) {
       apiError = err.message || 'Something went wrong.';
@@ -2053,14 +2067,23 @@
           </div>
           <button type="button" class="ghost" data-api="delete-account">Delete account</button>
         ` : ''}
-        <h3>Testing Controls</h3>
-        <div class="panel">
-          <label><input type="checkbox" data-test ${state.testMode ? 'checked' : ''}>Test mode: demo users always like you back</label>
-          <div class="row">
-            <button type="button" class="ghost" data-a="skip_day">Advance +24h (Test 48h rule)</button>
-            <button type="button" class="ghost" data-a="reset_all">Reset App</button>
+        ${!apiMode ? `
+          <h3>Testing Controls</h3>
+          <div class="panel">
+            <label><input type="checkbox" data-test ${state.testMode ? 'checked' : ''}>Test mode: demo users always like you back</label>
+            <div class="row">
+              <button type="button" class="ghost" data-a="skip_day">Advance +24h (Test 48h rule)</button>
+              <button type="button" class="ghost" data-a="reset_all">Reset App</button>
+            </div>
           </div>
-        </div>
+        ` : `
+          <h3>Account security</h3>
+          <div class="panel">
+            <input id="currentPassword" type="password" autocomplete="current-password" placeholder="Current password">
+            <input id="newPassword" type="password" autocomplete="new-password" placeholder="New password (10+ characters)">
+            <button type="button" class="go" data-api="change-password">Change password</button>
+          </div>
+        `}
       `;
     }
 
@@ -2706,7 +2729,7 @@
 
   checkExpirations();
   if (apiToken) { apiMode = true; apiRestoreSession(); } else { render(); }
-  setInterval(apiPoll, 5000);
+  setInterval(apiPoll, 8000);
 
   setTimeout(() => {
     state.booting = false;
