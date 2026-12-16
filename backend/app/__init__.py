@@ -47,6 +47,11 @@ def create_app(test_config=None):
     CORS(app, resources={r"/api/*": {"origins": origins}})
 
     from . import models  # noqa: F401
+    # Create newly introduced auxiliary tables on existing deployments without
+    # altering existing tables. Existing column changes remain migration-managed.
+    with app.app_context():
+        db.create_all()
+
     from .routes import api
     app.register_blueprint(api, url_prefix="/api")
 
