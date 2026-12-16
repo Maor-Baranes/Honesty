@@ -799,10 +799,13 @@ def match_history():
         Match.ended_at.is_(None),
         Match.last_message_at <= now - MATCH_TTL,
         or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
-    ).all()
+    ).with_for_update().all()
     for match in stale:
-        match.ended_at = now
-        match.ended_reason = "expired"
+        # Recheck after acquiring the row lock: a concurrent message may have
+        # extended the conversation while this request was waiting.
+        if match.ended_at is None and as_utc(match.last_message_at) + MATCH_TTL <= utcnow():
+            match.ended_at = utcnow()
+            match.ended_reason = "expired"
     if stale:
         db.session.commit()
 
@@ -832,7 +835,7 @@ def record_match_outcome(match_id):
     match = Match.query.filter(
         Match.id == match_id,
         or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
-    ).first()
+    ).with_for_update().first()
     if not match:
         return jsonify({"error": "Match not found."}), 404
     if match.ended_at is None and as_utc(match.last_message_at) + MATCH_TTL <= utcnow():
@@ -861,10 +864,11 @@ def list_matches():
     matches = Match.query.filter(
         Match.ended_at.is_(None),
         or_(Match.user_low_id == user_id, Match.user_high_id == user_id),
-    ).all()
+    ).with_for_update().all()
     for match in matches:
-        if as_utc(match.last_message_at) + MATCH_TTL <= now:
-            match.ended_at = now
+        # Row locks serialize expiry with message sends and explicit endings.
+        if match.ended_at is None and as_utc(match.last_message_at) + MATCH_TTL <= utcnow():
+            match.ended_at = utcnow()
             match.ended_reason = "expired"
     db.session.commit()
     matches = active_match_query(user_id).all()
