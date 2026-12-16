@@ -733,18 +733,18 @@ def delete_account():
             select(User).where(User.id == user_id).with_for_update()
         ).scalars().first()
         match_ids = [row.id for row in Match.query.filter(or_(
-        Match.user_low_id == user_id, Match.user_high_id == user_id
-    )).all()]
-    if match_ids:
-        MatchOutcome.query.filter(MatchOutcome.match_id.in_(match_ids)).delete(synchronize_session=False)
-        Message.query.filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
-    MatchOutcome.query.filter_by(user_id=user_id).delete(synchronize_session=False)
-    Match.query.filter(or_(Match.user_low_id == user_id, Match.user_high_id == user_id)).delete(synchronize_session=False)
-    Swipe.query.filter(or_(Swipe.from_user_id == user_id, Swipe.to_user_id == user_id)).delete(synchronize_session=False)
-    Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id)).delete(synchronize_session=False)
-    Report.query.filter(Report.reporter_id == user_id).update({Report.reporter_id: None}, synchronize_session=False)
-    Report.query.filter(Report.reported_user_id == user_id).update({Report.reported_user_id: None}, synchronize_session=False)
-    VerificationRequest.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+            Match.user_low_id == user_id, Match.user_high_id == user_id
+        )).all()]
+        if match_ids:
+            MatchOutcome.query.filter(MatchOutcome.match_id.in_(match_ids)).delete(synchronize_session=False)
+            Message.query.filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
+        MatchOutcome.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+        Match.query.filter(or_(Match.user_low_id == user_id, Match.user_high_id == user_id)).delete(synchronize_session=False)
+        Swipe.query.filter(or_(Swipe.from_user_id == user_id, Swipe.to_user_id == user_id)).delete(synchronize_session=False)
+        Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id)).delete(synchronize_session=False)
+        Report.query.filter(Report.reporter_id == user_id).update({Report.reporter_id: None}, synchronize_session=False)
+        Report.query.filter(Report.reported_user_id == user_id).update({Report.reported_user_id: None}, synchronize_session=False)
+        VerificationRequest.query.filter_by(user_id=user_id).delete(synchronize_session=False)
         db.session.delete(user)
         db.session.commit()
         return jsonify({"status": "deleted"})
