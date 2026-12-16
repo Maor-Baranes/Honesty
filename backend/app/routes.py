@@ -200,6 +200,8 @@ def login():
 @jwt_required()
 def get_me():
     user = current_user()
+    if not user:
+        return jsonify({"error": "Account not found."}), 404
     return jsonify({"user_id": user.id, "email": user.email,
                     "profile": serialize_profile(user.profile),
                     "incoming_interests": interest_load(user.id),
@@ -210,6 +212,8 @@ def get_me():
 @jwt_required()
 def update_profile():
     user = current_user()
+    if not user:
+        return jsonify({"error": "Account not found."}), 404
     data = request.get_json(silent=True) or {}
     profile = user.profile or Profile(user_id=user.id)
     if "name" in data:
