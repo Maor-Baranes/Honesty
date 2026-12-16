@@ -237,6 +237,21 @@ def update_profile():
         return jsonify({"error": "Account not found."}), 404
     data = request.get_json(silent=True) or {}
     profile = user.profile or Profile(user_id=user.id)
+    existing_details = profile.details or {}
+    existing_sex = existing_details.get("sex")
+    incoming_details = data.get("details", {})
+    if not isinstance(incoming_details, dict):
+        return jsonify({"error": "Profile details must be an object."}), 400
+    if existing_sex and incoming_details.get("sex", existing_sex) != existing_sex:
+        return jsonify({"error": "Sex cannot be changed after profile activation."}), 400
+    if existing_sex and "name" in data and str(data["name"]).strip() != profile.name:
+        return jsonify({"error": "Name cannot be changed after profile activation."}), 400
+    if existing_sex and "age" in data:
+        try:
+            if int(data["age"]) != profile.age:
+                return jsonify({"error": "Age cannot be changed after profile activation."}), 400
+        except (TypeError, ValueError):
+            return jsonify({"error": "Age must be a number."}), 400
     if "name" in data:
         profile.name = str(data["name"]).strip()[:60]
     if "age" in data:
@@ -271,6 +286,8 @@ def update_profile():
         details = data["details"]
         if not isinstance(details, dict):
             return jsonify({"error": "Profile details must be an object."}), 400
+        if details.get("sex") not in (None, "", "f", "m"):
+            return jsonify({"error": "Sex must be Female or Male."}), 400
         details = dict(details)
         details.pop("verifyConfirmed", None)
         details.pop("verificationStatus", None)
@@ -554,6 +571,10 @@ def review_report(report_id):
     if not row or row.status != "open":
         return jsonify({"error": "Open report not found."}), 404
     row.status = status
+    if status == "actioned" and row.reported_user_id:
+        reported_profile = db.session.get(Profile, row.reported_user_id)
+        if reported_profile:
+            reported_profile.is_visible = False
     db.session.commit()
     return jsonify({"status": row.status})
 
