@@ -5,7 +5,8 @@ from datetime import timedelta
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from . import db, limiter
@@ -47,7 +48,7 @@ def balanced_discovery_ids(viewer_id):
     eligible = {"f": [], "m": []}
     for profile in profiles:
         sex = (profile.details or {}).get("sex")
-        if sex in eligible and not is_blocked_either_way(viewer_id, profile.user_id):
+        if sex in eligible:
             eligible[sex].append(profile.user_id)
     cohort_size = min(len(eligible["f"]), len(eligible["m"]))
     return set(eligible["f"][:cohort_size] + eligible["m"][:cohort_size])
@@ -66,6 +67,34 @@ def passes_must_haves(viewer, candidate):
         return False
     required = (viewer.preferences or {}).get("mustHave") or []
     return all(item in set(candidate_details.get("mine") or []) for item in required)
+
+
+def passes_age_preferences(viewer, candidate):
+    viewer_preferences = viewer.preferences or {}
+    candidate_preferences = candidate.preferences or {}
+    viewer_min = int(viewer_preferences.get("minAge", 18))
+    viewer_max = int(viewer_preferences.get("maxAge", 45))
+    candidate_min = int(candidate_preferences.get("minAge", 18))
+    candidate_max = int(candidate_preferences.get("maxAge", 45))
+    return (
+        viewer_min <= candidate.age <= viewer_max
+        and candidate_min <= viewer.age <= candidate_max
+    )
+
+
+def passes_mutual_preferences(viewer, candidate):
+    viewer_sex = (viewer.details or {}).get("sex")
+    candidate_sex = (candidate.details or {}).get("sex")
+    if viewer_sex in ("f", "m") and candidate_sex in ("f", "m"):
+        if viewer_sex == candidate_sex:
+            return False
+    return (
+        viewer.is_visible
+        and candidate.is_visible
+        and passes_age_preferences(viewer, candidate)
+        and passes_must_haves(viewer, candidate)
+        and passes_must_haves(candidate, viewer)
+    )
 
 
 def as_utc(value):
@@ -141,7 +170,14 @@ def serialize_match(match, viewer_id):
 
 @api.get("/health")
 def health():
-    return jsonify({"status": "ok", "service": "honesty-api"})
+    try:
+        db.session.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"status": "unavailable", "service": "honesty-api",
+                        "database": "unavailable"}), 503
+    return jsonify({"status": "ok", "service": "honesty-api",
+                    "database": "ok"})
 
 
 
@@ -326,22 +362,26 @@ def discover():
         Swipe.from_user_id == viewer_id
     )
     cohort_ids = balanced_discovery_ids(viewer_id)
-    preferences = viewer.preferences or {}
-    min_age = int(preferences.get("minAge", 18))
-    max_age = int(preferences.get("maxAge", 45))
+    if viewer_id not in cohort_ids:
+        return jsonify({"profiles": [], "balance": {
+            "status": "waiting", "discoverable_female": len([
+                p for p in cohort_ids
+                if (db.session.get(Profile, p).details or {}).get("sex") == "f"
+            ]), "discoverable_male": len([
+                p for p in cohort_ids
+                if (db.session.get(Profile, p).details or {}).get("sex") == "m"
+            ]), "your_profile_in_cohort": False,
+        }})
     profiles = Profile.query.filter(
         Profile.user_id != viewer_id,
         Profile.user_id.in_(cohort_ids),
         Profile.is_visible.is_(True),
-        Profile.age >= min_age,
-        Profile.age <= max_age,
         ~Profile.user_id.in_(already_seen),
     ).order_by(Profile.user_id.asc()).limit(300).all()
-    viewer_sex = (viewer.details or {}).get("sex")
     visible = [serialize_profile(p) for p in profiles
-               if (p.details or {}).get("sex") != viewer_sex
-               and interest_load(p.user_id) < MAX_INTERESTS
-               and passes_must_haves(viewer, p)]
+               if passes_mutual_preferences(viewer, p)
+               and not is_blocked_either_way(viewer_id, p.user_id)
+               and interest_load(p.user_id) < MAX_INTERESTS]
     counts = {"f": 0, "m": 0}
     for profile_id in cohort_ids:
         profile = db.session.get(Profile, profile_id)
@@ -379,6 +419,14 @@ def interact():
         if is_blocked_either_way(actor_id, target_id):
             db.session.rollback()
             return jsonify({"error": "This profile is unavailable."}), 404
+        if action == "like":
+            actor_profile = db.session.get(Profile, actor_id)
+            target_profile = db.session.get(Profile, target_id)
+            if not actor_profile or not target_profile or not passes_mutual_preferences(
+                actor_profile, target_profile
+            ):
+                db.session.rollback()
+                return jsonify({"error": "This profile does not meet both users' preferences."}), 409
         existing = Swipe.query.filter_by(from_user_id=actor_id, to_user_id=target_id).first()
         if existing:
             return jsonify({"error": "You've already made a decision on this profile."}), 409
@@ -676,23 +724,18 @@ def blind_date():
         return jsonify({"error": "Your five interest slots are full."}), 409
     already_seen = db.session.query(Swipe.to_user_id).filter(Swipe.from_user_id == user_id)
     cohort_ids = balanced_discovery_ids(user_id)
-    preferences = viewer.preferences or {}
-    min_age = int(preferences.get("minAge", 18))
-    max_age = int(preferences.get("maxAge", 45))
+    if user_id not in cohort_ids:
+        return jsonify({"error": "Your profile is waiting for a balanced discovery cohort."}), 409
     candidates = Profile.query.filter(
         Profile.user_id != user_id,
         Profile.user_id.in_(cohort_ids),
         Profile.is_visible.is_(True),
-        Profile.age >= min_age,
-        Profile.age <= max_age,
         ~Profile.user_id.in_(already_seen),
     ).all()
-    viewer_sex = (viewer.details or {}).get("sex")
     candidates = [p for p in candidates
-                  if (p.details or {}).get("sex") != viewer_sex
+                  if passes_mutual_preferences(viewer, p)
                   and not is_blocked_either_way(user_id, p.user_id)
                   and interest_load(p.user_id) < MAX_INTERESTS
-                  and passes_must_haves(viewer, p)
                   and not Swipe.query.filter_by(from_user_id=p.user_id, to_user_id=user_id).first()]
     if not candidates:
         return jsonify({"error": "No eligible blind-date participants are available right now."}), 404
