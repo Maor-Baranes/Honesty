@@ -42,7 +42,6 @@ def interest_load(user_id):
         ~db.session.query(reciprocal.id).filter(
             reciprocal.from_user_id == user_id,
             reciprocal.to_user_id == incoming.from_user_id,
-            reciprocal.action == "like",
         ).exists(),
         ~db.session.query(pair_match.id).filter(or_(
             and_(pair_match.user_low_id == user_id,
@@ -264,7 +263,6 @@ def incoming_likes():
         reciprocal = Swipe.query.filter_by(
             from_user_id=user_id,
             to_user_id=swipe.from_user_id,
-            action="like",
         ).first()
         low, high = sorted((user_id, swipe.from_user_id))
         existing_match = Match.query.filter_by(
@@ -279,6 +277,40 @@ def incoming_likes():
         })
     return jsonify({"likes": results, "incoming_interests": interest_load(user_id),
                     "interest_limit": MAX_INTERESTS})
+
+
+@api.post("/likes/incoming/<int:swipe_id>/reject")
+@jwt_required()
+def reject_incoming_like(swipe_id):
+    user_id = int(get_jwt_identity())
+    incoming = Swipe.query.filter_by(id=swipe_id, to_user_id=user_id, action="like").first()
+    if not incoming:
+        return jsonify({"error": "Incoming like not found."}), 404
+
+    sender_id = incoming.from_user_id
+    try:
+        # Serialize the rejection with likes/matches involving these two accounts.
+        db.session.execute(
+            select(User).where(User.id.in_([user_id, sender_id]))
+            .order_by(User.id).with_for_update()
+        ).scalars().all()
+        incoming = Swipe.query.filter_by(id=swipe_id, to_user_id=user_id, action="like").first()
+        if not incoming:
+            db.session.rollback()
+            return jsonify({"error": "This like is no longer pending."}), 409
+        prior_decision = Swipe.query.filter_by(from_user_id=user_id, to_user_id=sender_id).first()
+        if prior_decision:
+            db.session.rollback()
+            return jsonify({"error": "You have already responded to this person."}), 409
+
+        # A pass in the reverse direction records the recipient's rejection.
+        # The sender's original like remains immutable and cannot be repeated.
+        db.session.add(Swipe(from_user_id=user_id, to_user_id=sender_id, action="pass"))
+        db.session.commit()
+        return jsonify({"status": "rejected", "incoming_interests": interest_load(user_id)})
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 @api.get("/matches")
