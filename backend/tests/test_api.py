@@ -218,6 +218,9 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
                            headers={"X-Admin-Token": "test-admin-token"},
                            json={"status": "actioned"})
     assert reviewed.status_code == 200
+    with client.application.app_context():
+        hidden = db.session.get(Profile, reported_id)
+        assert hidden.is_visible is False
 
 
 def test_verification_cannot_be_self_granted_and_requires_admin_review(client, monkeypatch):
@@ -283,3 +286,30 @@ def test_password_change_requires_current_password(client):
         "current_password": "correct-horse-battery", "new_password": "a-new-long-password"
     })
     assert changed.status_code == 200
+
+
+def test_blocking_a_pending_like_releases_the_recipient_slot(client):
+    target_id, target = create_user(client, "block-slot-target@example.com")
+    actors = [create_user(client, f"block-slot-{i}@example.com") for i in range(6)]
+    for actor_id, headers in actors[:5]:
+        response = client.post("/api/interactions", headers=headers, json={
+            "target_id": target_id, "action": "like"
+        })
+        assert response.status_code == 201
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
+    assert client.post(f"/api/users/{actors[0][0]}/block", headers=target, json={}).status_code == 200
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 4
+    sixth = client.post("/api/interactions", headers=actors[5][1], json={
+        "target_id": target_id, "action": "like"
+    })
+    assert sixth.status_code == 201
+
+
+def test_sex_cannot_be_changed_after_profile_activation(client):
+    _, headers = create_user(client, "immutable-sex@example.com")
+    set_profile(client, headers, "m")
+    changed = client.put("/api/me/profile", headers=headers, json={
+        "details": {"sex": "f"}
+    })
+    assert changed.status_code == 400
+
