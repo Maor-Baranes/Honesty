@@ -7,10 +7,10 @@ Flask + SQLAlchemy API for Honesty. SQLite is supported for local development; P
 1. Create a virtual environment.
 2. Install dependencies: `pip install -r requirements.txt`.
 3. Copy `.env.example` to `.env` and set strong, unique `SECRET_KEY` and `JWT_SECRET_KEY` values.
-4. Set `DATABASE_URL` if using PostgreSQL. The app creates missing tables at startup; Flask-Migrate is available for future schema changes.
+4. Set `DATABASE_URL` if using PostgreSQL. The app creates missing tables at startup; existing column changes still require a migration.
 5. Start with `python run.py`.
 
-Health check: `/api/health`.
+Health check: `/api/health` (returns 503 if the database cannot execute a query).
 
 ## API
 
@@ -36,7 +36,8 @@ Health check: `/api/health`.
 - Five occupied slots total: pending incoming likes plus active matches. Mutual matching converts the incoming like to a match without double-counting.
 - Rejecting a like, ending a match, blocking someone, or the 48-hour expiry releases the relevant slot.
 - A target at five occupied slots cannot receive another like.
-- Discovery exposes equal-sized female/male cohorts. Excess profiles wait outside discovery until the counts balance.
+- Discovery exposes equal-sized female/male cohorts, selected independently of each viewer's blocks. A profile outside the selected cohort cannot discover anyone until the counts balance.
+- Both users' age ranges and must-have traits must accept one another; red-flag conflicts are checked in both directions. The API rechecks this before accepting a like.
 - Selected must-have traits are required. Red-flag conflicts are checked in both directions.
 - Blocked pairs cannot discover or interact with one another; blocking ends an active match.
 - Reports enter a private queue. An administrator actioning a report hides the reported profile and ends its active matches.
