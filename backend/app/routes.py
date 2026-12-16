@@ -661,11 +661,30 @@ def blind_date():
         return jsonify({"error": "No eligible blind-date participants are available right now."}), 404
     candidate = random.choice(candidates)
     low, high = sorted((user_id, candidate.user_id))
-    db.session.add(Swipe(from_user_id=user_id, to_user_id=candidate.user_id, action="like"))
-    db.session.add(Swipe(from_user_id=candidate.user_id, to_user_id=user_id, action="like"))
-    match = Match(user_low_id=low, user_high_id=high)
-    db.session.add(match)
-    db.session.commit()
+    try:
+        db.session.execute(
+            select(User).where(User.id.in_([user_id, candidate.user_id]))
+            .order_by(User.id).with_for_update()
+        ).scalars().all()
+        if is_blocked_either_way(user_id, candidate.user_id):
+            db.session.rollback()
+            return jsonify({"error": "That participant is no longer available."}), 409
+        if interest_load(user_id) >= MAX_INTERESTS or interest_load(candidate.user_id) >= MAX_INTERESTS:
+            db.session.rollback()
+            return jsonify({"error": "A participant has filled all five interest slots."}), 409
+        if Swipe.query.filter_by(from_user_id=user_id, to_user_id=candidate.user_id).first() or Swipe.query.filter_by(
+            from_user_id=candidate.user_id, to_user_id=user_id
+        ).first():
+            db.session.rollback()
+            return jsonify({"error": "That participant is no longer available."}), 409
+        db.session.add(Swipe(from_user_id=user_id, to_user_id=candidate.user_id, action="like"))
+        db.session.add(Swipe(from_user_id=candidate.user_id, to_user_id=user_id, action="like"))
+        match = Match(user_low_id=low, user_high_id=high)
+        db.session.add(match)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     return jsonify({"match_id": match.id, "status": "matched"}), 201
 
 
