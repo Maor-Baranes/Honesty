@@ -285,7 +285,17 @@ def update_profile():
             not isinstance(item, str) or len(item) > 80 for item in must_have
         ):
             return jsonify({"error": "Must-have preferences are invalid."}), 400
-        profile.preferences = {**preferences, "mustHave": list(dict.fromkeys(must_have))}
+        try:
+            min_age = int(preferences.get("minAge", 18))
+            max_age = int(preferences.get("maxAge", 45))
+        except (TypeError, ValueError):
+            return jsonify({"error": "Age preferences must be numbers."}), 400
+        if min_age < 18 or max_age > 99 or min_age > max_age:
+            return jsonify({"error": "Age preference range must be between 18 and 99."}), 400
+        profile.preferences = {
+            **preferences, "minAge": min_age, "maxAge": max_age,
+            "mustHave": list(dict.fromkeys(must_have)),
+        }
     if "details" in data:
         details = data["details"]
         if not isinstance(details, dict):
@@ -316,10 +326,15 @@ def discover():
         Swipe.from_user_id == viewer_id
     )
     cohort_ids = balanced_discovery_ids(viewer_id)
+    preferences = viewer.preferences or {}
+    min_age = int(preferences.get("minAge", 18))
+    max_age = int(preferences.get("maxAge", 45))
     profiles = Profile.query.filter(
         Profile.user_id != viewer_id,
         Profile.user_id.in_(cohort_ids),
         Profile.is_visible.is_(True),
+        Profile.age >= min_age,
+        Profile.age <= max_age,
         ~Profile.user_id.in_(already_seen),
     ).order_by(Profile.user_id.asc()).limit(300).all()
     viewer_sex = (viewer.details or {}).get("sex")
@@ -659,10 +674,15 @@ def blind_date():
         return jsonify({"error": "Your five interest slots are full."}), 409
     already_seen = db.session.query(Swipe.to_user_id).filter(Swipe.from_user_id == user_id)
     cohort_ids = balanced_discovery_ids(user_id)
+    preferences = viewer.preferences or {}
+    min_age = int(preferences.get("minAge", 18))
+    max_age = int(preferences.get("maxAge", 45))
     candidates = Profile.query.filter(
         Profile.user_id != user_id,
         Profile.user_id.in_(cohort_ids),
         Profile.is_visible.is_(True),
+        Profile.age >= min_age,
+        Profile.age <= max_age,
         ~Profile.user_id.in_(already_seen),
     ).all()
     viewer_sex = (viewer.details or {}).get("sex")
