@@ -282,6 +282,46 @@ def test_blind_date_creates_a_real_match_without_prior_swipes(client):
     assert client.get("/api/matches", headers=female).get_json()["matches"][0]["id"] == response.get_json()["match_id"]
 
 
+def test_ended_match_cannot_receive_messages(client):
+    a_id, a = create_user(client, "ended-a@example.com")
+    b_id, b = create_user(client, "ended-b@example.com")
+    set_profile(client, a, "m")
+    set_profile(client, b, "f")
+    client.post("/api/interactions", headers=a, json={"target_id": b_id, "action": "like"})
+    matched = client.post("/api/interactions", headers=b, json={"target_id": a_id, "action": "like"})
+    match_id = matched.get_json()["match"]["id"]
+
+    ended = client.post(f"/api/matches/{match_id}/end", headers=a, json={})
+    assert ended.status_code == 200
+    rejected = client.post(f"/api/matches/{match_id}/messages", headers=b,
+                           json={"body": "This must not arrive."})
+    assert rejected.status_code == 410
+    assert client.get(f"/api/matches/{match_id}/messages", headers=a).status_code == 410
+
+
+def test_message_at_or_after_48_hour_expiry_is_rejected(client):
+    a_id, a = create_user(client, "expiry-a@example.com")
+    b_id, b = create_user(client, "expiry-b@example.com")
+    set_profile(client, a, "m")
+    set_profile(client, b, "f")
+    client.post("/api/interactions", headers=a, json={"target_id": b_id, "action": "like"})
+    matched = client.post("/api/interactions", headers=b, json={"target_id": a_id, "action": "like"})
+    match_id = matched.get_json()["match"]["id"]
+
+    with client.application.app_context():
+        row = db.session.get(Match, match_id)
+        row.last_message_at = utcnow() - timedelta(hours=48)
+        db.session.commit()
+
+    rejected = client.post(f"/api/matches/{match_id}/messages", headers=a,
+                           json={"body": "Too late."})
+    assert rejected.status_code == 410
+    with client.application.app_context():
+        row = db.session.get(Match, match_id)
+        assert row.ended_at is not None
+        assert row.ended_reason == "expired"
+
+
 def test_expired_match_no_longer_occupies_a_slot(client):
     a_id, a = create_user(client, "expired-a@example.com")
     b_id, b = create_user(client, "expired-b@example.com")
