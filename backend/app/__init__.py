@@ -17,11 +17,19 @@ jwt = JWTManager()
 
 def create_app(test_config=None):
     app = Flask(__name__)
+    database_url = os.getenv("DATABASE_URL", "sqlite:///honesty.db")
+    # Neon supplies postgresql:// URLs; this project installs psycopg v3.
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif database_url.startswith("postgresql://"):
+        database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
     app.config.update(
         SECRET_KEY=os.getenv("SECRET_KEY", "dev-only-change-me"),
         JWT_SECRET_KEY=os.getenv("JWT_SECRET_KEY", "dev-jwt-only-change-me"),
         JWT_ACCESS_TOKEN_EXPIRES=timedelta(hours=12),
-        SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///honesty.db"),
+        SQLALCHEMY_DATABASE_URI=database_url,
+        SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True} if database_url.startswith("postgresql+") else {},
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         MAX_CONTENT_LENGTH=8 * 1024 * 1024,
     )
