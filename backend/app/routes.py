@@ -321,9 +321,9 @@ def interact():
         reciprocal = Swipe.query.filter_by(
             from_user_id=target_id, to_user_id=actor_id, action="like"
         ).first()
-        # Liking back converts the already occupied incoming-like slot into a
-        # match, so it remains legal even when either side is at five.
-        if action == "like" and not reciprocal and interest_load(target_id) >= MAX_INTERESTS:
+        # The target must have room for the incoming interest. The sender's
+        # existing incoming-like slot (if any) is converted into the match slot.
+        if action == "like" and interest_load(target_id) >= MAX_INTERESTS:
             db.session.rollback()
             return jsonify({"error": "This person has reached the limit of 5 incoming interests."}), 409
 
@@ -501,6 +501,35 @@ def require_admin():
     return bool(expected) and hmac.compare_digest(expected, supplied)
 
 
+@api.get("/admin/reports")
+def admin_reports():
+    if not require_admin():
+        return jsonify({"error": "Not found."}), 404
+    rows = Report.query.filter_by(status="open").order_by(Report.created_at.asc()).all()
+    return jsonify({"reports": [{
+        "id": row.id, "reporter_id": row.reporter_id,
+        "reported_user_id": row.reported_user_id, "match_id": row.match_id,
+        "reason": row.reason, "description": row.description,
+        "created_at": as_utc(row.created_at).isoformat(),
+    } for row in rows]})
+
+
+@api.post("/admin/reports/<int:report_id>")
+def review_report(report_id):
+    if not require_admin():
+        return jsonify({"error": "Not found."}), 404
+    data = request.get_json(silent=True) or {}
+    status = data.get("status")
+    if status not in ("reviewed", "dismissed", "actioned"):
+        return jsonify({"error": "Invalid report status."}), 400
+    row = db.session.get(Report, report_id)
+    if not row or row.status != "open":
+        return jsonify({"error": "Open report not found."}), 404
+    row.status = status
+    db.session.commit()
+    return jsonify({"status": row.status})
+
+
 @api.get("/admin/verifications")
 def admin_verifications():
     if not require_admin():
@@ -538,6 +567,18 @@ def delete_account():
     user = current_user()
     if not user:
         return jsonify({"error": "Account not found."}), 404
+    user_id = user.id
+    match_ids = [row.id for row in Match.query.filter(or_(
+        Match.user_low_id == user_id, Match.user_high_id == user_id
+    )).all()]
+    if match_ids:
+        Message.query.filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
+    Match.query.filter(or_(Match.user_low_id == user_id, Match.user_high_id == user_id)).delete(synchronize_session=False)
+    Swipe.query.filter(or_(Swipe.from_user_id == user_id, Swipe.to_user_id == user_id)).delete(synchronize_session=False)
+    Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id)).delete(synchronize_session=False)
+    Report.query.filter(Report.reporter_id == user_id).update({Report.reporter_id: None}, synchronize_session=False)
+    Report.query.filter(Report.reported_user_id == user_id).update({Report.reported_user_id: None}, synchronize_session=False)
+    VerificationRequest.query.filter_by(user_id=user_id).delete(synchronize_session=False)
     db.session.delete(user)
     db.session.commit()
     return jsonify({"status": "deleted"})
