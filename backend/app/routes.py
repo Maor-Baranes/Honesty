@@ -280,8 +280,10 @@ def discover():
         Profile.is_visible.is_(True),
         ~Profile.user_id.in_(already_seen),
     ).order_by(Profile.user_id.asc()).limit(300).all()
+    viewer_sex = (viewer.details or {}).get("sex")
     visible = [serialize_profile(p) for p in profiles
-               if interest_load(p.user_id) < MAX_INTERESTS
+               if (p.details or {}).get("sex") != viewer_sex
+               and interest_load(p.user_id) < MAX_INTERESTS
                and passes_must_haves(viewer, p)]
     counts = {"f": 0, "m": 0}
     for profile_id in cohort_ids:
@@ -605,8 +607,10 @@ def blind_date():
         Profile.is_visible.is_(True),
         ~Profile.user_id.in_(already_seen),
     ).all()
+    viewer_sex = (viewer.details or {}).get("sex")
     candidates = [p for p in candidates
-                  if not is_blocked_either_way(user_id, p.user_id)
+                  if (p.details or {}).get("sex") != viewer_sex
+                  and not is_blocked_either_way(user_id, p.user_id)
                   and interest_load(p.user_id) < MAX_INTERESTS
                   and passes_must_haves(viewer, p)
                   and not Swipe.query.filter_by(from_user_id=p.user_id, to_user_id=user_id).first()]
