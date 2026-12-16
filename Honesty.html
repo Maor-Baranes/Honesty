@@ -1403,6 +1403,7 @@
   let apiCandidates = [];
   let apiMatches = [];
   let apiIncomingLikes = [];
+  let apiHistory = [];
   let apiBlocks = [];
   let apiBalance = null;
   let apiPollBusy = false;
@@ -1455,6 +1456,11 @@
     apiBlocks = data.blocked || [];
   }
 
+  async function apiLoadHistory() {
+    const data = await apiRequest('/matches/history');
+    apiHistory = data.history || [];
+  }
+
   async function apiLoadMatches() {
     const data = await apiRequest('/matches');
     apiMatches = data.matches || [];
@@ -1503,14 +1509,14 @@
 
   async function apiRefreshAll() {
     await apiRefreshProfile();
-    await Promise.all([apiLoadDiscover(), apiLoadMatches(), apiLoadIncomingLikes(), apiLoadBlocks()]);
+    await Promise.all([apiLoadDiscover(), apiLoadMatches(), apiLoadIncomingLikes(), apiLoadBlocks(), apiLoadHistory()]);
     apiSyncState();
   }
 
   function apiLogout() {
     apiToken = ''; apiProfile = null; apiCandidates = []; apiMatches = []; apiIncomingLikes = [];
     apiMode = false; apiActiveMatchId = null; activeChatId = null; apiDraftUserId = null; apiPrefsUserId = null;
-    apiBlocks = []; apiBalance = null;
+    apiBlocks = []; apiHistory = []; apiBalance = null;
     localStorage.removeItem(API_TOKEN_KEY);
     state.step = 'phone';
     render();
@@ -1631,7 +1637,7 @@
         if (!match) {
           activeChatId = null;
           activeTab = 'matches';
-          await apiLoadIncomingLikes();
+          await Promise.all([apiLoadIncomingLikes(), apiLoadHistory()]);
           apiSyncState();
           toast('This match has ended or expired.');
           render();
@@ -1649,7 +1655,7 @@
           log.scrollTop = log.scrollHeight;
         }
       } else {
-        await Promise.all([apiLoadMatches(), apiLoadIncomingLikes()]);
+        await Promise.all([apiLoadMatches(), apiLoadIncomingLikes(), apiLoadHistory()]);
         apiSyncState();
         render();
       }
@@ -1657,7 +1663,7 @@
       if (/expired|conversation/i.test(err.message || '') && activeChatId) {
         activeChatId = null;
         activeTab = 'matches';
-        await Promise.all([apiLoadMatches(), apiLoadIncomingLikes()]);
+        await Promise.all([apiLoadMatches(), apiLoadIncomingLikes(), apiLoadHistory()]);
         apiSyncState();
         render();
       }
@@ -1700,6 +1706,14 @@
         await apiRefreshAll();
         render();
         toast('Person blocked.');
+      } else if (action === 'record-outcome') {
+        const parts = String(id).split(':');
+        const matchId = Number(parts[0]);
+        const outcome = parts[1];
+        await apiRequest('/matches/' + matchId + '/outcome', {method:'POST',body:JSON.stringify({outcome})});
+        await apiLoadHistory();
+        render();
+        toast('Outcome saved.');
       } else if (action === 'delete-account') {
         if (!confirm('Permanently delete your Honesty account and its data?')) return;
         await apiRequest('/me', {method:'DELETE'});
@@ -2065,6 +2079,21 @@
           </button>
         `;
       }).join('') || '<div class="panel"><p>No matches yet. Like someone in Discover or Visibility mode.</p></div>';
+      if (apiMode && apiHistory.length) {
+        bodyHtml += '<h3>Past conversations</h3>';
+        bodyHtml += apiHistory.map(item => {
+          const person = apiProfileToView(item.other);
+          const outcomeLabel = item.outcome === 'met' ? 'You marked: We met' : item.outcome === 'did_not_work' ? 'You marked: It didn’t work' : '';
+          return `<div class="panel" style="display:flex;align-items:center;gap:10px">
+            <img class="av" src="${safeImg(person.photos[0])}" alt="">
+            <span style="flex:1;min-width:0"><b>${esc(person.name)}</b><br><small>${outcomeLabel || 'Conversation ended'} · ${new Date(item.ended_at).toLocaleDateString()}</small></span>
+            ${item.outcome ? '' : `<div style="display:flex;flex-direction:column;gap:4px">
+              <button type="button" class="rules-pill" data-api="record-outcome" data-id="${item.id}:met">We met</button>
+              <button type="button" class="ghost" style="margin:0;padding:6px 8px" data-api="record-outcome" data-id="${item.id}:did_not_work">Didn’t work</button>
+            </div>`}
+          </div>`;
+        }).join('');
+      }
     } else if (activeTab === 'me') {
       bodyHtml += `
         <div class="row" style="margin-top:0">
