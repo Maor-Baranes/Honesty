@@ -537,21 +537,35 @@ def record_discovery_view(target_id):
     viewer_id = int(get_jwt_identity())
     if target_id == viewer_id:
         return jsonify({"error": "Profile not found."}), 404
-    viewer = db.session.get(Profile, viewer_id)
-    candidate = db.session.get(Profile, target_id)
-    if (
-        not viewer or not candidate
-        or viewer_id not in balanced_discovery_ids(viewer_id)
-        or target_id not in balanced_discovery_ids(viewer_id)
-        or not passes_mutual_preferences(viewer, candidate)
-        or is_blocked_either_way(viewer_id, target_id)
-        or interest_load(target_id) >= MAX_INTERESTS
-        or Swipe.query.filter_by(from_user_id=viewer_id, to_user_id=target_id).first()
-    ):
-        return jsonify({"error": "This profile is no longer available to view."}), 409
-    record_profile_impression(viewer_id, target_id)
-    db.session.commit()
-    return jsonify({"status": "recorded"})
+    try:
+        # Serialize impression writes with blocking, profile visibility changes
+        # and account deletion so a stale card cannot survive those actions.
+        locked_users = db.session.execute(
+            select(User).where(User.id.in_([viewer_id, target_id]))
+            .order_by(User.id).with_for_update()
+        ).scalars().all()
+        if len(locked_users) != 2:
+            db.session.rollback()
+            return jsonify({"error": "This profile is no longer available to view."}), 409
+        viewer = db.session.get(Profile, viewer_id)
+        candidate = db.session.get(Profile, target_id)
+        if (
+            not viewer or not candidate
+            or viewer_id not in balanced_discovery_ids(viewer_id)
+            or target_id not in balanced_discovery_ids(viewer_id)
+            or not passes_mutual_preferences(viewer, candidate)
+            or is_blocked_either_way(viewer_id, target_id)
+            or interest_load(target_id) >= MAX_INTERESTS
+            or Swipe.query.filter_by(from_user_id=viewer_id, to_user_id=target_id).first()
+        ):
+            db.session.rollback()
+            return jsonify({"error": "This profile is no longer available to view."}), 409
+        record_profile_impression(viewer_id, target_id)
+        db.session.commit()
+        return jsonify({"status": "recorded"})
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 @api.post("/interactions")
