@@ -525,7 +525,7 @@ def discover():
                 p for p in cohort_ids
                 if (db.session.get(Profile, p).details or {}).get("sex") == "m"
             ]), "your_profile_in_cohort": False,
-            "like_pass": like_pass_metrics(cohort_ids),
+            "like_pass": like_pass_metrics(),
         }})
     # Scan in bounded batches until 300 eligible cards are found. Applying
     # age/dealbreaker/block/slot filters after a single LIMIT would otherwise
@@ -571,7 +571,7 @@ def discover():
         "status": "balanced" if cohort_ids else "waiting",
         "discoverable_female": counts["f"], "discoverable_male": counts["m"],
         "your_profile_in_cohort": viewer_id in cohort_ids,
-        "like_pass": like_pass_metrics(cohort_ids),
+        "like_pass": like_pass_metrics(),
     }})
 
 
