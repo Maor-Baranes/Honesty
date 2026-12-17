@@ -58,6 +58,19 @@ class Swipe(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 
+class ProfileImpression(db.Model):
+    __tablename__ = "profile_impressions"
+    __table_args__ = (db.UniqueConstraint("viewer_id", "profile_id",
+                                          name="uq_profile_impression_pair"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    viewer_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                          nullable=False, index=True)
+    profile_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                           nullable=False, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 class Match(db.Model):
     __tablename__ = "matches"
     __table_args__ = (db.UniqueConstraint("user_low_id", "user_high_id",
