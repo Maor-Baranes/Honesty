@@ -17,6 +17,27 @@ MAX_INTERESTS = 5
 MATCH_TTL = timedelta(hours=48)
 
 
+@api.before_request
+def expire_stale_matches():
+    # Opportunistic global cleanup: expired matches are swept on API traffic,
+    # so both participants' slots/history are updated even if neither opens chat.
+    if request.endpoint == "api.health":
+        return None
+    cutoff = utcnow() - MATCH_TTL
+    stale = Match.query.filter(
+        Match.ended_at.is_(None),
+        Match.last_message_at <= cutoff,
+    ).order_by(Match.last_message_at.asc()).limit(100).with_for_update(skip_locked=True).all()
+    if stale:
+        now = utcnow()
+        for match in stale:
+            if match.ended_at is None and as_utc(match.last_message_at) + MATCH_TTL <= now:
+                match.ended_at = now
+                match.ended_reason = "expired"
+        db.session.commit()
+    return None
+
+
 def current_user():
     return db.session.get(User, int(get_jwt_identity()))
 
