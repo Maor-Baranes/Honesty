@@ -1181,7 +1181,7 @@
         </select>
         <div style="margin-top:8px">
           <b class="tag ${verificationStatus === 'approved' ? 'ver' : ''}">${verificationStatus === 'approved' ? 'Verified' : verificationStatus === 'pending' ? 'Verification pending' : verificationStatus === 'rejected' ? 'Verification rejected' : 'Unverified'}</b>
-          <small style="display:block;margin-top:6px">${apiMode ? 'Verification is reviewed by Honesty. Selecting a method or uploading a profile photo does not verify an account.' : 'Demo verification is simulated and does not verify a real identity.'}</small>
+          <small style="display:block;margin-top:6px">${apiMode ? 'This creates a manual review request; ID or selfie evidence is not collected in-app yet.' : 'Demo verification is simulated and does not verify a real identity.'}</small>
           ${!skipVerify && verificationStatus !== 'approved' ? (apiMode
             ? '<button type="button" class="rules-pill" style="margin-top:8px" data-api="request-verification">Submit verification request</button>'
             : '<button type="button" class="rules-pill" style="margin-top:8px" data-a="confirm_id">Simulate verification (demo)</button>') : ''}
