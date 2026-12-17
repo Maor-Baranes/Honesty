@@ -133,6 +133,7 @@ def serialize_profile(profile):
     if profile is None:
         return None
     details = dict(profile.details or {})
+    details.pop("_moderation_suspended", None)
     latest_verification = VerificationRequest.query.filter_by(
         user_id=profile.user_id
     ).order_by(VerificationRequest.submitted_at.desc()).first()
@@ -344,6 +345,7 @@ def update_profile():
         details = dict(details)
         details.pop("verifyConfirmed", None)
         details.pop("verificationStatus", None)
+        details.pop("_moderation_suspended", None)
         # Once activated, sex is immutable even if a client omits the field.
         if existing_sex:
             details["sex"] = existing_sex
