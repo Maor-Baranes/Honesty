@@ -1987,7 +1987,7 @@
       const rates = apiBalance.like_pass || {};
       const femaleRate = rates.female_average == null ? 'collecting data' : rates.female_average + '%';
       const maleRate = rates.male_average == null ? 'collecting data' : rates.male_average + '%';
-      bodyHtml += `<div class="rule-banner">The discovery pool is waiting for the smaller side to grow. Profiles are not exposed until equal numbers are available.<br>Average likes per 100 views: women ${femaleRate} · men ${maleRate}.</div>`;
+      bodyHtml += `<div class="rule-banner">The discovery pool is waiting for the smaller side to grow. Profiles are not exposed until equal numbers are available.<br>Average likes per 100 decisions (average of users’ individual rates): women ${femaleRate} · men ${maleRate}.</div>`;
     }
 
     if (activeTab === 'find') {
