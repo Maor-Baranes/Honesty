@@ -517,16 +517,31 @@ def discover():
             ]), "your_profile_in_cohort": False,
             "like_pass": like_pass_metrics(cohort_ids),
         }})
-    profiles = Profile.query.filter(
-        Profile.user_id != viewer_id,
-        Profile.user_id.in_(cohort_ids),
-        Profile.is_visible.is_(True),
-        ~Profile.user_id.in_(already_seen),
-    ).order_by(Profile.user_id.asc()).limit(300).all()
-    visible_profiles = [p for p in profiles
-                        if passes_mutual_preferences(viewer, p)
-                        and not is_blocked_either_way(viewer_id, p.user_id)
-                        and interest_load(p.user_id) < MAX_INTERESTS]
+    # Scan in bounded batches until 300 eligible cards are found. Applying
+    # age/dealbreaker/block/slot filters after a single LIMIT would otherwise
+    # let 300 incompatible early IDs hide every compatible profile after them.
+    visible_profiles = []
+    last_profile_id = 0
+    while len(visible_profiles) < 300:
+        batch = Profile.query.filter(
+            Profile.user_id > last_profile_id,
+            Profile.user_id != viewer_id,
+            Profile.user_id.in_(cohort_ids),
+            Profile.is_visible.is_(True),
+            ~Profile.user_id.in_(already_seen),
+        ).order_by(Profile.user_id.asc()).limit(300).all()
+        if not batch:
+            break
+        last_profile_id = batch[-1].user_id
+        for profile in batch:
+            if (
+                passes_mutual_preferences(viewer, profile)
+                and not is_blocked_either_way(viewer_id, profile.user_id)
+                and interest_load(profile.user_id) < MAX_INTERESTS
+            ):
+                visible_profiles.append(profile)
+                if len(visible_profiles) >= 300:
+                    break
     visible = [serialize_profile(p) for p in visible_profiles]
     counts = {"f": 0, "m": 0}
     for profile_id in cohort_ids:
