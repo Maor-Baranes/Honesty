@@ -15,6 +15,20 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: honesty
+          POSTGRES_PASSWORD: honesty
+          POSTGRES_DB: honesty_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U honesty -d honesty_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -26,4 +40,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt pytest
-      - run: python -m pytest -q
+      - name: Run backend tests against PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://honesty:honesty@localhost:5432/honesty_test
+        run: python -m pytest -q
