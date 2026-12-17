@@ -612,6 +612,13 @@ def block_user(target_id):
         if match:
             match.ended_at = utcnow()
             match.ended_reason = "blocked"
+        # Remove both directions of swipe history. Otherwise an old pending
+        # like can reappear after unblocking and push the recipient above the
+        # five-slot cap when a replacement like arrived in the meantime.
+        Swipe.query.filter(or_(
+            and_(Swipe.from_user_id == user_id, Swipe.to_user_id == target_id),
+            and_(Swipe.from_user_id == target_id, Swipe.to_user_id == user_id),
+        )).delete(synchronize_session=False)
         db.session.commit()
         return jsonify({"status": "blocked"})
     except Exception:
