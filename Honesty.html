@@ -1173,7 +1173,7 @@
 
       <h3>Identity Verification / Confirmation</h3>
       <div class="panel">
-        <small>Confirm you are a real person to prevent bots and fake profiles.</small>
+        <small>Request a manual identity review. A badge is granted only after a reviewer checks valid evidence.</small>
         <select data-f="verifyMethod" aria-label="Identity Verification Method">
           <option value="Live Selfie Liveness Check" ${D.verifyMethod === 'Live Selfie Liveness Check' ? 'selected' : ''}>Live Selfie Liveness Check</option>
           <option value="Government ID / Passport Verification" ${D.verifyMethod === 'Government ID / Passport Verification' ? 'selected' : ''}>Government ID / Passport Verification</option>
@@ -1836,7 +1836,7 @@
     if (user.banned) {
       app.innerHTML = `
         <h1>Banned</h1>
-        <p>You left a match waiting past the 48-hour limit or violated conduct rules. Ghosting carries a ban on Honesty.</p>
+        <p>This conversation expired after 48 hours without a message. It is closed and both participants' match slots are released.</p>
         <button type="button" class="ghost" data-a="reset_all">Reset Test Account</button>
       `;
       return;
