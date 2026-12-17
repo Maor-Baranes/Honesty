@@ -17,7 +17,7 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - `POST /api/auth/register`, `POST /api/auth/login` — registration and login (rate-limited).
 - `PUT /api/me/password` — change password after confirming the current password.
 - `GET /api/me`, `PUT /api/me/profile` — account and profile.
-- `DELETE /api/me` — permanently delete the account and associated app data.
+- `DELETE /api/me` — permanently delete the account and associated app data; requires the current password.
 - `GET /api/discover` — balanced discovery cohort, excluding seen, blocked, full and dealbreaker-incompatible profiles.
 - `POST /api/interactions` — like or pass.
 - `GET /api/likes/incoming` — incoming likes.
@@ -43,7 +43,8 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - Reports enter a private queue. An administrator actioning a report suspends the account, invalidates its sessions, hides its profile, ends its active matches, and removes its swipes so it cannot occupy other users' slots.
 - Verification cannot be self-granted. Approval is restricted to the private reviewer endpoint and requires a reviewer note. Requests currently create a manual queue item only; the app does not collect ID or liveness evidence.
 - Passwords are hashed; deleted-account tokens are rejected; authentication and reports are rate-limited.
-- Match expiry uses server timestamps. Chat clients poll for new messages while the chat is open.
+- Match expiry uses server timestamps. Expired matches are swept in batches during API traffic, and are also excluded from slot counts immediately; no paid scheduler is required. Chat clients poll for new messages while the chat is open.
+- Interactions, chat messages, verification requests and administrative review endpoints have route-specific rate limits. Account deletion requires password confirmation.
 
 ## Still requires external infrastructure or a product decision
 
