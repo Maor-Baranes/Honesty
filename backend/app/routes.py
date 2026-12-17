@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from . import db, limiter
-from .models import User, Profile, Swipe, Match, Message, Block, Report, MatchOutcome, VerificationRequest, utcnow
+from .models import User, Profile, Swipe, ProfileImpression, Match, Message, Block, Report, MatchOutcome, VerificationRequest, utcnow
 
 api = Blueprint("api", __name__)
 MAX_INTERESTS = 5
@@ -57,6 +57,64 @@ def is_blocked_either_way(user_a, user_b):
         and_(Block.blocker_id == user_a, Block.blocked_id == user_b),
         and_(Block.blocker_id == user_b, Block.blocked_id == user_a),
     )).first() is not None
+
+
+def record_profile_impression(viewer_id, profile_id):
+    if viewer_id == profile_id:
+        return
+    dialect = db.session.get_bind().dialect.name
+    values = {"viewer_id": viewer_id, "profile_id": profile_id}
+    if dialect == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    elif dialect == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert
+    else:
+        if not ProfileImpression.query.filter_by(**values).first():
+            db.session.add(ProfileImpression(**values))
+        return
+    statement = insert(ProfileImpression).values(**values).on_conflict_do_nothing(
+        index_elements=["viewer_id", "profile_id"]
+    )
+    db.session.execute(statement)
+
+
+def like_pass_metrics(profile_ids=None):
+    # Backfill exposure records for pre-existing swipes so historical likes
+    # and passes are not lost when impression tracking is introduced.
+    known_pairs = set(
+        db.session.query(ProfileImpression.viewer_id, ProfileImpression.profile_id).all()
+    )
+    legacy_pairs = db.session.query(Swipe.from_user_id, Swipe.to_user_id).all()
+    for viewer_id, profile_id in legacy_pairs:
+        if (viewer_id, profile_id) not in known_pairs:
+            record_profile_impression(viewer_id, profile_id)
+            known_pairs.add((viewer_id, profile_id))
+
+    impression_query = db.session.query(
+        ProfileImpression.profile_id, func.count(ProfileImpression.id)
+    ).group_by(ProfileImpression.profile_id)
+    like_query = db.session.query(
+        Swipe.to_user_id, func.count(Swipe.id)
+    ).filter(Swipe.action == "like").group_by(Swipe.to_user_id)
+    if profile_ids is not None:
+        ids = list(profile_ids)
+        impression_query = impression_query.filter(ProfileImpression.profile_id.in_(ids))
+        like_query = like_query.filter(Swipe.to_user_id.in_(ids))
+    impressions = dict(impression_query.all())
+    likes = dict(like_query.all())
+    profiles = Profile.query.filter(Profile.user_id.in_(list(impressions))).all() if impressions else []
+    totals = {"f": [], "m": []}
+    for profile in profiles:
+        sex = (profile.details or {}).get("sex")
+        views = impressions.get(profile.user_id, 0)
+        if sex in totals and views:
+            totals[sex].append(100.0 * likes.get(profile.user_id, 0) / views)
+    return {
+        "female_average": round(sum(totals["f"]) / len(totals["f"]), 2) if totals["f"] else None,
+        "male_average": round(sum(totals["m"]) / len(totals["m"]), 2) if totals["m"] else None,
+        "female_profiles_counted": len(totals["f"]),
+        "male_profiles_counted": len(totals["m"]),
+    }
 
 
 def balanced_discovery_ids(viewer_id):
@@ -428,6 +486,7 @@ def discover():
                 p for p in cohort_ids
                 if (db.session.get(Profile, p).details or {}).get("sex") == "m"
             ]), "your_profile_in_cohort": False,
+            "like_pass": like_pass_metrics(cohort_ids),
         }})
     profiles = Profile.query.filter(
         Profile.user_id != viewer_id,
@@ -435,10 +494,15 @@ def discover():
         Profile.is_visible.is_(True),
         ~Profile.user_id.in_(already_seen),
     ).order_by(Profile.user_id.asc()).limit(300).all()
-    visible = [serialize_profile(p) for p in profiles
-               if passes_mutual_preferences(viewer, p)
-               and not is_blocked_either_way(viewer_id, p.user_id)
-               and interest_load(p.user_id) < MAX_INTERESTS]
+    visible_profiles = [p for p in profiles
+                        if passes_mutual_preferences(viewer, p)
+                        and not is_blocked_either_way(viewer_id, p.user_id)
+                        and interest_load(p.user_id) < MAX_INTERESTS]
+    for profile in visible_profiles:
+        record_profile_impression(viewer_id, profile.user_id)
+    if visible_profiles:
+        db.session.commit()
+    visible = [serialize_profile(p) for p in visible_profiles]
     counts = {"f": 0, "m": 0}
     for profile_id in cohort_ids:
         profile = db.session.get(Profile, profile_id)
@@ -449,6 +513,7 @@ def discover():
         "status": "balanced" if cohort_ids else "waiting",
         "discoverable_female": counts["f"], "discoverable_male": counts["m"],
         "your_profile_in_cohort": viewer_id in cohort_ids,
+        "like_pass": like_pass_metrics(cohort_ids),
     }})
 
 
