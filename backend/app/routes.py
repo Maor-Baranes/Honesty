@@ -594,6 +594,9 @@ def interact():
             db.session.rollback()
             return jsonify({"error": "This person has reached the limit of 5 incoming interests."}), 409
 
+        # A recorded swipe is also an exposure, even if the client reached
+        # this endpoint without first reporting the displayed card.
+        record_profile_impression(actor_id, target_id)
         swipe = Swipe(from_user_id=actor_id, to_user_id=target_id, action=action)
         db.session.add(swipe)
         db.session.flush()
@@ -1026,6 +1029,8 @@ def blind_date():
         ).first():
             db.session.rollback()
             return jsonify({"error": "That participant is no longer available."}), 409
+        record_profile_impression(user_id, candidate.user_id)
+        record_profile_impression(candidate.user_id, user_id)
         db.session.add(Swipe(from_user_id=user_id, to_user_id=candidate.user_id, action="like"))
         db.session.add(Swipe(from_user_id=candidate.user_id, to_user_id=user_id, action="like"))
         match = Match(user_low_id=low, user_high_id=high)
