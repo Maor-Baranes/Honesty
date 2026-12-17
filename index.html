@@ -1982,7 +1982,7 @@
       const maleRate = rates.male_average == null ? 'collecting data' : rates.male_average + '%';
       const femaleSample = rates.female_profiles_counted || 0;
       const maleSample = rates.male_profiles_counted || 0;
-      bodyHtml += `<div class="rule-banner">Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. ${apiBalance.your_profile_in_cohort ? 'Your profile is in the balanced cohort.' : 'Your profile is waiting outside the equal-sized cohort; you can still browse.'}<br>Average likes per 100 views (mean profile rate): women ${femaleRate} (n=${femaleSample}) · men ${maleRate} (n=${maleSample}).</div>`;
+      bodyHtml += `<div class="rule-banner">Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. ${apiBalance.your_profile_in_cohort ? 'Your profile is in the balanced cohort.' : 'Your profile is waiting outside the equal-sized cohort; you can still browse.'}<br>Average likes per 100 decisions (average of users’ individual rates): women ${femaleRate} (n=${femaleSample}) · men ${maleRate} (n=${maleSample}).</div>`;
     } else if (apiMode && apiBalance && apiBalance.status === 'waiting') {
       const rates = apiBalance.like_pass || {};
       const femaleRate = rates.female_average == null ? 'collecting data' : rates.female_average + '%';
@@ -2116,10 +2116,10 @@
         `;
       }).join('') || '<div class="panel"><p>No matches yet. Like someone in Discover or Visibility mode.</p></div>';
       if (apiMode && apiHistory.length) {
-        bodyHtml += '<h3>Past conversations</h3>';
+        bodyHtml += '<h3>Past conversations</h3><small>A meeting counts as successful only when both people independently confirm that they met in person.</small>';
         bodyHtml += apiHistory.map(item => {
           const person = apiProfileToView(item.other);
-          const outcomeLabel = item.outcome === 'met' ? 'You marked: We met' : item.outcome === 'did_not_work' ? 'You marked: It didn’t work' : '';
+          const outcomeLabel = item.meeting_status === 'confirmed' ? 'Both confirmed meeting — successful' : item.meeting_status === 'not_confirmed' ? 'Not mutually confirmed — not counted as successful' : item.outcome === 'met' ? 'You reported meeting — awaiting their confirmation' : item.outcome === 'did_not_work' ? 'You reported that it didn’t work' : 'Conversation ended';
           return `<div class="panel" style="display:flex;align-items:center;gap:10px">
             <img class="av" src="${safeImg(person.photos[0])}" alt="">
             <span style="flex:1;min-width:0"><b>${esc(person.name)}</b><br><small>${outcomeLabel || 'Conversation ended'} · ${new Date(item.ended_at).toLocaleDateString()}</small></span>
