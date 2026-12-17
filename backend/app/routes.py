@@ -640,8 +640,13 @@ def create_report():
 
 @api.post("/verification/request")
 @jwt_required()
+@limiter.limit("3 per day")
 def request_verification():
     user_id = int(get_jwt_identity())
+    # Serialize duplicate submissions for the same account.
+    db.session.execute(
+        select(User).where(User.id == user_id).with_for_update()
+    ).scalars().first()
     data = request.get_json(silent=True) or {}
     method = str(data.get("method", "")).strip()
     allowed = {"Live Selfie Liveness Check", "Government ID / Passport Verification"}
@@ -745,11 +750,14 @@ def review_verification(request_id):
     status = data.get("status")
     if status not in ("approved", "rejected"):
         return jsonify({"error": "status must be approved or rejected."}), 400
-    row = db.session.get(VerificationRequest, request_id)
+    row = VerificationRequest.query.filter_by(id=request_id).with_for_update().first()
     if not row or row.status != "pending":
         return jsonify({"error": "Pending request not found."}), 404
+    note = str(data.get("note", "")).strip()[:500]
+    if status == "approved" and not note:
+        return jsonify({"error": "A reviewer note is required when approving identity verification."}), 400
     row.status = status
-    row.reviewer_note = str(data.get("note", "")).strip()[:500]
+    row.reviewer_note = note
     row.reviewed_at = utcnow()
     db.session.commit()
     return jsonify({"status": row.status})
