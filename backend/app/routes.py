@@ -669,20 +669,33 @@ def review_report(report_id):
     status = data.get("status")
     if status not in ("reviewed", "dismissed", "actioned"):
         return jsonify({"error": "Invalid report status."}), 400
-    row = db.session.get(Report, report_id)
+    row = Report.query.filter_by(id=report_id).with_for_update().first()
     if not row or row.status != "open":
         return jsonify({"error": "Open report not found."}), 404
     row.status = status
     if status == "actioned" and row.reported_user_id:
-        reported_profile = db.session.get(Profile, row.reported_user_id)
+        reported_user_id = row.reported_user_id
+        # Follow the same User -> Match lock order as interactions and account deletion.
+        db.session.execute(
+            select(User).where(User.id == reported_user_id).with_for_update()
+        ).scalars().first()
+        reported_profile = db.session.get(Profile, reported_user_id)
         if reported_profile:
             reported_profile.is_visible = False
-        Match.query.filter(
+        active_matches = Match.query.filter(
             Match.ended_at.is_(None),
-            or_(Match.user_low_id == row.reported_user_id,
-                Match.user_high_id == row.reported_user_id),
-        ).update({Match.ended_at: utcnow(), Match.ended_reason: "moderation"},
-                 synchronize_session=False)
+            or_(Match.user_low_id == reported_user_id,
+                Match.user_high_id == reported_user_id),
+        ).order_by(Match.id).with_for_update().all()
+        for match in active_matches:
+            match.ended_at = utcnow()
+            match.ended_reason = "moderation"
+        # Remove this account's likes/passes so it cannot continue occupying
+        # other people's incoming-interest slots or remain in their like queues.
+        Swipe.query.filter(or_(
+            Swipe.from_user_id == reported_user_id,
+            Swipe.to_user_id == reported_user_id,
+        )).delete(synchronize_session=False)
     db.session.commit()
     return jsonify({"status": row.status})
 
