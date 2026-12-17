@@ -91,8 +91,21 @@ def like_pass_metrics(profile_ids=None):
             if (viewer_id, profile_id) not in known_pairs:
                 record_profile_impression(viewer_id, profile_id)
                 known_pairs.add((viewer_id, profile_id))
-        db.session.add(ProfileImpressionBackfill(id=1))
-        db.session.commit()
+        dialect = db.session.get_bind().dialect.name
+        if dialect == "postgresql":
+            from sqlalchemy.dialects.postgresql import insert
+        elif dialect == "sqlite":
+            from sqlalchemy.dialects.sqlite import insert
+        else:
+            db.session.merge(ProfileImpressionBackfill(id=1))
+            db.session.commit()
+            insert = None
+        if insert is not None:
+            db.session.execute(
+                insert(ProfileImpressionBackfill).values(id=1)
+                .on_conflict_do_nothing(index_elements=["id"])
+            )
+            db.session.commit()
 
     impression_query = db.session.query(
         ProfileImpression.profile_id, func.count(ProfileImpression.id)
