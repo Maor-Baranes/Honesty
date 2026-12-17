@@ -27,7 +27,7 @@ This is a beta, not a production-ready dating service.
 - Email verification and password reset are not connected to an email-delivery service.
 - Push notifications and timed live Speed Dating are not implemented.
 - Profile photos are not stored in a dedicated secure upload service.
-- Average like/pass rates are measured separately for women and men: each user's likes divided by their likes plus passes, then averaged across users of each sex. Views without a decision do not count. Discovery prioritizes profiles with fewer mutually confirmed in-person meetings.
+- Average like/pass rates are measured separately for women and men: each user's likes divided by their likes plus passes, then averaged across users of each sex. Views without a decision do not count. Discovery rewards users whose mutually confirmed in-person meetings are at least 20% of their historical matches. Otherwise, the match-volume penalty begins after 20 matches plus five for every pair of confirmed meetings; maintaining the 20% ratio protects users even beyond 50 matches.
 - The live API depends on correct Render environment variables and a persistent PostgreSQL database. The frontend's configured API address alone does not prove that the service is healthy or correctly configured.
 - Admin review endpoints require a private `ADMIN_REVIEW_TOKEN`. Never place that token in the frontend.
 
