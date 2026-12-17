@@ -353,7 +353,9 @@ def test_account_deletion_removes_user_data(client):
     set_profile(client, headers, "m")
     set_profile(client, other, "f")
     client.post("/api/interactions", headers=headers, json={"target_id": other_id, "action": "like"})
-    deleted = client.delete("/api/me", headers=headers)
+    denied = client.delete("/api/me", headers=headers, json={"password": "wrong-password"})
+    assert denied.status_code == 401
+    deleted = client.delete("/api/me", headers=headers, json={"password": "correct-horse-battery"})
     assert deleted.status_code == 200
     assert client.get("/api/me", headers=headers).status_code == 401
 
