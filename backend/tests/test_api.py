@@ -246,6 +246,8 @@ def test_gender_like_rates_use_unique_profile_impressions_not_only_swipes(client
     first_female_view = client.get("/api/discover", headers=f1).get_json()
     assert len(first_male_view["profiles"]) == 2
     assert len(first_female_view["profiles"]) == 2
+    with client.application.app_context():
+        assert ProfileImpression.query.count() == 0
     for profile in first_male_view["profiles"]:
         assert client.post(f"/api/discover/{profile['id']}/view", headers=m1, json={}).status_code == 200
     for profile in first_female_view["profiles"]:
