@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import create_app, db
-from app.models import Match, Profile, ProfileImpression, ProfileImpressionBackfill, Report, Swipe, VerificationRequest, utcnow
+from app.models import Match, MatchOutcome, Profile, ProfileImpression, ProfileImpressionBackfill, Report, Swipe, VerificationRequest, utcnow
 from datetime import timedelta
 
 
@@ -235,7 +235,7 @@ def test_discovery_enforces_equal_visible_gender_cohort(client):
     assert all(p["details"]["sex"] == "f" for p in result["profiles"])
 
 
-def test_gender_like_rates_use_unique_profile_impressions_not_only_swipes(client):
+def test_gender_like_rates_average_each_users_likes_per_decisions(client):
     m1_id, m1 = create_user(client, "ratio-m1@example.com")
     _, m2 = create_user(client, "ratio-m2@example.com")
     f1_id, f1 = create_user(client, "ratio-f1@example.com")
@@ -276,39 +276,71 @@ def test_gender_like_rates_use_unique_profile_impressions_not_only_swipes(client
 
     balance = client.get("/api/discover", headers=m1).get_json()["balance"]
     metrics = balance["like_pass"]
-    assert metrics["female_average"] == 50.0
+    assert metrics["female_average"] == 100.0
     assert metrics["male_average"] == 50.0
-    assert metrics["female_profiles_counted"] == 2
-    assert metrics["male_profiles_counted"] == 2
+    assert metrics["female_users_counted"] == 1
+    assert metrics["male_users_counted"] == 1
+    assert metrics["female_profiles_counted"] == 1
+    assert metrics["male_profiles_counted"] == 1
 
     with client.application.app_context():
         assert ProfileImpression.query.count() == 4
 
 
-def test_legacy_swipes_are_backfilled_into_impression_denominator(client):
+def test_historical_swipes_count_as_decisions_without_impression_backfill(client):
     male_id, male = create_user(client, "legacy-ratio-male@example.com")
-    female_id, _ = create_user(client, "legacy-ratio-female@example.com")
+    female_id, female = create_user(client, "legacy-ratio-female@example.com")
     set_profile(client, male, "m")
-    set_profile(client, _ , "f")
+    set_profile(client, female, "f")
 
-    # Simulate a swipe created before impression tracking existed.
+    # Historical decisions remain in the numerator/denominator; exposure
+    # records and their one-time backfill are irrelevant to this metric.
     with client.application.app_context():
         db.session.add(Swipe(
             from_user_id=male_id, to_user_id=female_id, action="like"
         ))
         db.session.commit()
+
+    metrics = client.get("/api/discover", headers=male).get_json()["balance"]["like_pass"]
+    assert metrics["female_average"] is None
+    assert metrics["female_users_counted"] == 0
+    assert metrics["male_average"] == 100.0
+    assert metrics["male_users_counted"] == 1
+    with client.application.app_context():
         assert ProfileImpression.query.count() == 0
         assert ProfileImpressionBackfill.query.count() == 0
 
-    metrics = client.get("/api/discover", headers=male).get_json()["balance"]["like_pass"]
-    assert metrics["female_average"] == 100.0
-    assert metrics["female_profiles_counted"] == 1
-    with client.application.app_context():
-        assert ProfileImpression.query.filter_by(
-            viewer_id=male_id, profile_id=female_id
-        ).count() == 1
-        assert ProfileImpressionBackfill.query.count() == 1
 
+def test_exposure_priority_uses_only_mutually_confirmed_meetings(client):
+    m1_id, m1 = create_user(client, "priority-viewer@example.com")
+    m2_id, m2 = create_user(client, "priority-other-male@example.com")
+    f1_id, f1 = create_user(client, "priority-successful-female@example.com")
+    f2_id, f2 = create_user(client, "priority-unconfirmed-female@example.com")
+    set_profile(client, m1, "m")
+    set_profile(client, m2, "m")
+    set_profile(client, f1, "f")
+    set_profile(client, f2, "f")
+
+    with client.application.app_context():
+        confirmed = Match(
+            user_low_id=min(m2_id, f1_id), user_high_id=max(m2_id, f1_id),
+            ended_at=utcnow(), ended_reason="unmatched",
+        )
+        one_sided = Match(
+            user_low_id=min(m2_id, f2_id), user_high_id=max(m2_id, f2_id),
+            ended_at=utcnow(), ended_reason="unmatched",
+        )
+        db.session.add_all([confirmed, one_sided])
+        db.session.flush()
+        db.session.add_all([
+            MatchOutcome(match_id=confirmed.id, user_id=m2_id, outcome="met"),
+            MatchOutcome(match_id=confirmed.id, user_id=f1_id, outcome="met"),
+            MatchOutcome(match_id=one_sided.id, user_id=m2_id, outcome="met"),
+        ])
+        db.session.commit()
+
+    result = client.get("/api/discover", headers=m1).get_json()
+    assert [p["id"] for p in result["profiles"]] == [f2_id, f1_id]
 
 def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
     _, viewer = create_user(client, "dealbreaker-viewer@example.com")
