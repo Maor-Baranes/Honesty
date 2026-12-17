@@ -620,10 +620,16 @@ def interact():
             or (actor_profile.details or {}).get("sex") not in ("f", "m")
             or (target_profile.details or {}).get("sex") not in ("f", "m")
             or not passes_mutual_preferences(actor_profile, target_profile)
-            or interest_load(target_id) >= MAX_INTERESTS
         ):
             db.session.rollback()
             return jsonify({"error": "This profile does not meet discovery eligibility or both users' preferences."}), 409
+        if interest_load(target_id) >= MAX_INTERESTS:
+            db.session.rollback()
+            message = (
+                "This person has reached the limit of 5 incoming interests."
+                if action == "like" else "This profile is no longer available."
+            )
+            return jsonify({"error": message}), 409
         existing = Swipe.query.filter_by(from_user_id=actor_id, to_user_id=target_id).first()
         if existing:
             return jsonify({"error": "You've already made a decision on this profile."}), 409
