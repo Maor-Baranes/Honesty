@@ -18,14 +18,14 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - `PUT /api/me/password` — change password after confirming the current password.
 - `GET /api/me`, `PUT /api/me/profile` — account and profile.
 - `DELETE /api/me` — permanently delete the account and associated app data; requires the current password.
-- `GET /api/discover` — balanced discovery cohort, excluding seen, blocked, full and dealbreaker-incompatible profiles; includes average like rates by sex.
+- `GET /api/discover` — balanced discovery cohort, prioritizing profiles with fewer mutually confirmed in-person meetings; includes average like/pass decision rates by sex.
 - `POST /api/discover/:id/view` — records an idempotent impression when a discovery card is actually displayed.
 - `POST /api/interactions` — like or pass.
 - `GET /api/likes/incoming` — incoming likes.
 - `POST /api/likes/incoming/:swipe_id/reject` — reject an incoming like and free its slot.
 - `POST /api/discover/blind-date` — random eligible blind-date match.
 - `GET /api/matches`, `GET /api/matches/:id/messages`, `POST /api/matches/:id/messages`, `POST /api/matches/:id/end` — matches and chat.
-- `GET /api/matches/history`, `POST /api/matches/:id/outcome` — past conversations and private outcome tracking (`met` / `did_not_work`).
+- `GET /api/matches/history`, `POST /api/matches/:id/outcome` — past conversations and private outcome tracking (`met` / `did_not_work`). A successful match requires both participants to report `met`.
 - `POST /api/users/:id/block`, `DELETE /api/users/:id/block`, `GET /api/blocks` — block and unblock.
 - `POST /api/reports` — submit a safety report.
 - `POST /api/verification/request` — request manual identity review.
@@ -38,8 +38,8 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - Rejecting a like, ending a match, blocking someone, or the 48-hour expiry releases the relevant slot.
 - A target at five occupied slots cannot receive another like.
 - Discovery exposes equal-sized female/male cohorts, selected independently of each viewer's blocks. A profile outside the selected cohort cannot discover anyone until the counts balance.
-- Discovery scans eligible profiles in bounded batches, so an early run of incompatible profiles cannot hide compatible profiles beyond the first batch.
-- Like-rate measurement records unique viewer-to-profile impressions, not merely swipe actions. A displayed profile counts even when the viewer does not swipe; likes are the numerator, and the mean of individual profile like rates is reported separately for women and men. Profiles with no impressions are excluded. Swipes and Blind Date interactions also create exposure records.
+- Discovery scans eligible profiles in bounded batches, so an early run of incompatible profiles cannot hide compatible profiles beyond the first batch. Within the eligible pool, profiles with fewer mutually confirmed in-person meetings are shown earlier.
+- Like/pass measurement is based only on decisions: for each user, likes ÷ (likes + passes) × 100. The arithmetic mean of those individual user rates is reported separately for women and men; users with no decisions are excluded. Impressions and profile views do not enter this calculation.
 - Both users' age ranges and must-have traits must accept one another; red-flag conflicts are checked in both directions. Both likes and passes are restricted to profiles genuinely eligible for discovery.
 - Selected must-have traits are required. Red-flag conflicts are checked in both directions.
 - Blocked pairs cannot discover or interact with one another; blocking ends an active match.
@@ -55,7 +55,7 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - **Email verification and password reset:** require a trusted email-delivery flow.
 - **Push notifications:** require push-provider integration and device subscriptions.
 - **Photo storage:** profiles currently store submitted photo data/URLs; a dedicated private upload/storage service is still needed.
-- **Like/pass-ratio balancing:** measurement is implemented and exposed in discovery. The exact ranking/nudge policy that should respond to the two averages remains a product decision; no arbitrary threshold or coercive visibility penalty has been added.
+- **Sex-level like/pass ratio balancing:** the two average decision rates are measured and exposed in discovery. Any additional intervention based on the gap between those averages remains a separate product decision; no individual is penalized for their own like/pass ratio.
 - **Timed live Speed Dating and AI Swiper/Matchmaker:** these are paid-mode concepts and are intentionally not part of this free-feature pass.
 - **Production readiness:** verify Render secrets, PostgreSQL persistence, backups, logs, abuse response and end-to-end behavior before public launch.
 
