@@ -359,15 +359,15 @@ def test_discovery_volume_thresholds_and_twenty_percent_protection(client):
     threshold_id, threshold = create_user(client, "volume-at-threshold@example.com")
     protected_id, protected = create_user(client, "volume-protected@example.com")
     set_profile(client, viewer, "m")
-    set_profile(client, _ if False else viewer, "m")
+    set_profile(client, no_meet, "f")
+    set_profile(client, threshold, "f")
+    set_profile(client, protected, "f")
     # These two additional male profiles keep all three candidates in the
     # equal-sized discovery cohort.
     with client.application.app_context():
         for uid in (other_male_1, other_male_2):
             profile = db.session.get(Profile, uid)
             profile.details = {"sex": "m"}
-        for headers in (no_meet, threshold, protected):
-            uid = int(headers["Authorization"].split()[-1]) if False else None
         # History-only accounts need no profiles and therefore do not enter discovery.
         history_users = []
         for i in range(97):
