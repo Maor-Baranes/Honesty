@@ -596,10 +596,13 @@ def block_user(target_id):
     try:
         # Use the same account locks as likes and rejections. This makes a block
         # atomic with respect to a concurrent like or match involving either user.
-        db.session.execute(
+        locked_users = db.session.execute(
             select(User).where(User.id.in_([user_id, target_id]))
             .order_by(User.id).with_for_update()
         ).scalars().all()
+        if len(locked_users) != 2:
+            db.session.rollback()
+            return jsonify({"error": "Profile not found."}), 404
         existing = Block.query.filter_by(
             blocker_id=user_id, blocked_id=target_id
         ).first()
