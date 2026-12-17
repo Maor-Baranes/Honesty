@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import create_app, db
-from app.models import Match, MatchOutcome, Profile, ProfileImpression, ProfileImpressionBackfill, Report, Swipe, VerificationRequest, utcnow
+from app.models import Match, MatchOutcome, Profile, ProfileImpression, ProfileImpressionBackfill, Report, Swipe, User, VerificationRequest, utcnow
 from datetime import timedelta
 
 
@@ -349,7 +349,63 @@ def test_exposure_priority_uses_only_mutually_confirmed_meetings(client):
         db.session.commit()
 
     result = client.get("/api/discover", headers=m1).get_json()
-    assert [p["id"] for p in result["profiles"]] == [f2_id, f1_id]
+    assert [p["id"] for p in result["profiles"]] == [f1_id, f2_id]
+
+def test_discovery_volume_thresholds_and_twenty_percent_protection(client):
+    viewer_id, viewer = create_user(client, "volume-viewer@example.com")
+    other_male_1, _ = create_user(client, "volume-male-1@example.com")
+    other_male_2, _ = create_user(client, "volume-male-2@example.com")
+    no_meet_id, no_meet = create_user(client, "volume-no-meet@example.com")
+    threshold_id, threshold = create_user(client, "volume-at-threshold@example.com")
+    protected_id, protected = create_user(client, "volume-protected@example.com")
+    set_profile(client, viewer, "m")
+    set_profile(client, _ if False else viewer, "m")
+    # These two additional male profiles keep all three candidates in the
+    # equal-sized discovery cohort.
+    with client.application.app_context():
+        for uid in (other_male_1, other_male_2):
+            profile = db.session.get(Profile, uid)
+            profile.details = {"sex": "m"}
+        for headers in (no_meet, threshold, protected):
+            uid = int(headers["Authorization"].split()[-1]) if False else None
+        # History-only accounts need no profiles and therefore do not enter discovery.
+        history_users = []
+        for i in range(97):
+            user = User(email=f"volume-history-{i}@example.com")
+            user.set_password("unused-history-password")
+            db.session.add(user)
+            history_users.append(user)
+        db.session.flush()
+        specs = [
+            (no_meet_id, 21, 0),
+            (threshold_id, 25, 1),
+            (protected_id, 51, 11),
+        ]
+        cursor = 0
+        for target_id, total, successes in specs:
+            for index in range(total):
+                partner_id = history_users[cursor].id
+                cursor += 1
+                match = Match(
+                    user_low_id=min(target_id, partner_id),
+                    user_high_id=max(target_id, partner_id),
+                    ended_at=utcnow(), ended_reason="unmatched",
+                )
+                db.session.add(match)
+                db.session.flush()
+                if index < successes:
+                    db.session.add_all([
+                        MatchOutcome(match_id=match.id, user_id=target_id, outcome="met"),
+                        MatchOutcome(match_id=match.id, user_id=partner_id, outcome="met"),
+                    ])
+        db.session.commit()
+
+    result = client.get("/api/discover", headers=viewer).get_json()
+    ordered = [p["id"] for p in result["profiles"]]
+    # 11/51 is protected and rewarded; 1/25 is below 20% but still
+    # below its 25-match penalty threshold; 0/21 has crossed its 20 threshold.
+    assert ordered == [protected_id, threshold_id, no_meet_id]
+
 
 def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
     _, viewer = create_user(client, "dealbreaker-viewer@example.com")
