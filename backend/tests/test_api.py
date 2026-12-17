@@ -571,3 +571,15 @@ def test_profile_trait_fields_reject_invalid_shapes(client):
         "details": {"sex": "m", "mine": "not-a-list"},
     })
     assert invalid.status_code == 400
+
+
+
+def test_clients_cannot_set_internal_moderation_state(client):
+    _, headers = create_user(client, "no-self-suspend@example.com")
+    set_profile(client, headers, "f")
+    updated = client.put("/api/me/profile", headers=headers, json={
+        "details": {"sex": "f", "_moderation_suspended": True},
+    })
+    assert updated.status_code == 200
+    assert "_moderation_suspended" not in updated.get_json()["profile"]["details"]
+    assert client.get("/api/me", headers=headers).status_code == 200
