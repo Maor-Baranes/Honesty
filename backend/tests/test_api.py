@@ -313,7 +313,7 @@ def test_legacy_swipes_are_backfilled_into_impression_denominator(client):
 def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
     _, viewer = create_user(client, "dealbreaker-viewer@example.com")
     good_id, good = create_user(client, "dealbreaker-good@example.com")
-    _, bad = create_user(client, "dealbreaker-bad@example.com")
+    bad_id, bad = create_user(client, "dealbreaker-bad@example.com")
     _, other_male = create_user(client, "dealbreaker-other-male@example.com")
     set_profile(client, viewer, "m", red=["Workaholic"],
                 preferences={"mustHave": ["Directness"]})
@@ -326,11 +326,7 @@ def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
     # Passing an incompatible profile through the API must not fabricate an
     # impression that could distort the sex-level like-rate denominator.
     rejected_pass = client.post("/api/interactions", headers=viewer, json={
-        "target_id": next(
-            profile_id for profile_id, _headers in [
-                (good_id, good), 
-            ]
-        ), "action": "pass"
+        "target_id": bad_id, "action": "pass"
     })
     assert rejected_pass.status_code == 409
 
