@@ -27,7 +27,7 @@ This is a beta, not a production-ready dating service.
 - Email verification and password reset are not connected to an email-delivery service.
 - Push notifications and timed live Speed Dating are not implemented.
 - Profile photos are not stored in a dedicated secure upload service.
-- The soft like/pass-ratio balancing mechanism still needs a precise rule; no arbitrary threshold has been added.
+- Average like rates are now measured separately for women and men, based on actual card impressions (including ignored views), and displayed in discovery. The precise soft ranking/nudge policy remains a product decision.
 - The live API depends on correct Render environment variables and a persistent PostgreSQL database. The frontend's configured API address alone does not prove that the service is healthy or correctly configured.
 - Admin review endpoints require a private `ADMIN_REVIEW_TOKEN`. Never place that token in the frontend.
 
