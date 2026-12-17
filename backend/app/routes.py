@@ -6,7 +6,7 @@ from datetime import timedelta
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
 from sqlalchemy import and_, func, or_, select, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from . import db, limiter
@@ -222,7 +222,12 @@ def register():
     user.set_password(password)
     user.profile = Profile(name=str(data.get("name", "")).strip()[:60] or "New member")
     db.session.add(user)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # Another registration may have claimed the same email after the pre-check.
+        db.session.rollback()
+        return jsonify({"error": "An account with this email already exists."}), 409
     token = create_access_token(identity=str(user.id))
     return jsonify({"access_token": token, "user_id": user.id}), 201
 
@@ -245,6 +250,10 @@ def login():
 @jwt_required()
 @limiter.limit("5 per hour")
 def change_password():
+    user_id = int(get_jwt_identity())
+    db.session.execute(
+        select(User).where(User.id == user_id).with_for_update()
+    ).scalars().first()
     user = current_user()
     if not user:
         return jsonify({"error": "Account not found."}), 404
@@ -275,6 +284,10 @@ def get_me():
 @api.put("/me/profile")
 @jwt_required()
 def update_profile():
+    user_id = int(get_jwt_identity())
+    db.session.execute(
+        select(User).where(User.id == user_id).with_for_update()
+    ).scalars().first()
     user = current_user()
     if not user:
         return jsonify({"error": "Account not found."}), 404
