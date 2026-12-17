@@ -38,8 +38,9 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - Rejecting a like, ending a match, blocking someone, or the 48-hour expiry releases the relevant slot.
 - A target at five occupied slots cannot receive another like.
 - Discovery exposes equal-sized female/male cohorts, selected independently of each viewer's blocks. A profile outside the selected cohort cannot discover anyone until the counts balance.
+- Discovery scans eligible profiles in bounded batches, so an early run of incompatible profiles cannot hide compatible profiles beyond the first batch.
 - Like-rate measurement records unique viewer-to-profile impressions, not merely swipe actions. A displayed profile counts even when the viewer does not swipe; likes are the numerator, and the mean of individual profile like rates is reported separately for women and men. Profiles with no impressions are excluded. Swipes and Blind Date interactions also create exposure records.
-- Both users' age ranges and must-have traits must accept one another; red-flag conflicts are checked in both directions. The API rechecks this before accepting a like.
+- Both users' age ranges and must-have traits must accept one another; red-flag conflicts are checked in both directions. Both likes and passes are restricted to profiles genuinely eligible for discovery.
 - Selected must-have traits are required. Red-flag conflicts are checked in both directions.
 - Blocked pairs cannot discover or interact with one another; blocking ends an active match.
 - Reports enter a private queue. An administrator actioning a report suspends the account, invalidates its sessions, hides its profile, ends its active matches, and removes its swipes so it cannot occupy other users' slots.
