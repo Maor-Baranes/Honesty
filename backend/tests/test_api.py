@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import create_app, db
-from app.models import Match, Profile, Report, VerificationRequest, utcnow
+from app.models import Match, Profile, ProfileImpression, Report, VerificationRequest, utcnow
 from datetime import timedelta
 
 
@@ -228,6 +228,48 @@ def test_discovery_enforces_equal_visible_gender_cohort(client):
     assert result["balance"]["discoverable_male"] == 2
     assert len(result["profiles"]) == 2
     assert all(p["details"]["sex"] == "f" for p in result["profiles"])
+
+
+def test_gender_like_rates_use_unique_profile_impressions_not_only_swipes(client):
+    m1_id, m1 = create_user(client, "ratio-m1@example.com")
+    _, m2 = create_user(client, "ratio-m2@example.com")
+    f1_id, f1 = create_user(client, "ratio-f1@example.com")
+    f2_id, f2 = create_user(client, "ratio-f2@example.com")
+    set_profile(client, m1, "m")
+    set_profile(client, m2, "m")
+    set_profile(client, f1, "f")
+    set_profile(client, f2, "f")
+
+    # Each sex receives two actual profile impressions, including the profile
+    # that is merely viewed and never receives a swipe.
+    first_male_view = client.get("/api/discover", headers=m1).get_json()
+    first_female_view = client.get("/api/discover", headers=f1).get_json()
+    assert len(first_male_view["profiles"]) == 2
+    assert len(first_female_view["profiles"]) == 2
+
+    # Re-fetching the same cards must not inflate the visibility denominator.
+    client.get("/api/discover", headers=m1)
+    client.get("/api/discover", headers=f1)
+
+    assert client.post("/api/interactions", headers=m1, json={
+        "target_id": f1_id, "action": "like"
+    }).status_code == 201
+    assert client.post("/api/interactions", headers=m1, json={
+        "target_id": f2_id, "action": "pass"
+    }).status_code == 201
+    assert client.post("/api/interactions", headers=f1, json={
+        "target_id": m1_id, "action": "like"
+    }).status_code == 201
+
+    balance = client.get("/api/discover", headers=m2).get_json()["balance"]
+    metrics = balance["like_pass"]
+    assert metrics["female_average"] == 50.0
+    assert metrics["male_average"] == 50.0
+    assert metrics["female_profiles_counted"] == 2
+    assert metrics["male_profiles_counted"] == 2
+
+    with client.application.app_context():
+        assert ProfileImpression.query.count() == 4
 
 
 def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
