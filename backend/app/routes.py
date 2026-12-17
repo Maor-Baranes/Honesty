@@ -1160,12 +1160,21 @@ def match_history():
     for match in rows:
         other_id = match.user_high_id if match.user_low_id == user_id else match.user_low_id
         outcome = MatchOutcome.query.filter_by(match_id=match.id, user_id=user_id).first()
+        reports = MatchOutcome.query.filter_by(match_id=match.id).all()
+        met_reports = sum(1 for report in reports if report.outcome == "met")
+        meeting_status = (
+            "confirmed" if len(reports) == 2 and met_reports == 2
+            else "not_confirmed" if len(reports) == 2
+            else "awaiting" if outcome and outcome.outcome == "met"
+            else "unreported"
+        )
         results.append({
             "id": match.id,
             "other": serialize_profile(db.session.get(Profile, other_id)),
             "ended_at": as_utc(match.ended_at).isoformat(),
             "reason": match.ended_reason,
             "outcome": outcome.outcome if outcome else None,
+            "meeting_status": meeting_status,
         })
     return jsonify({"history": results})
 
