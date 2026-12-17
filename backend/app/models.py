@@ -71,6 +71,13 @@ class ProfileImpression(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 
+class ProfileImpressionBackfill(db.Model):
+    __tablename__ = "profile_impression_backfill"
+
+    id = db.Column(db.Integer, primary_key=True)
+    completed_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 class Match(db.Model):
     __tablename__ = "matches"
     __table_args__ = (db.UniqueConstraint("user_low_id", "user_high_id",
