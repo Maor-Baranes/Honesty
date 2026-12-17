@@ -1,3 +1,6 @@
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -11,7 +14,7 @@ def client():
     app = create_app({
         "TESTING": True,
         "RATELIMIT_ENABLED": False,
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "SQLALCHEMY_DATABASE_URI": os.getenv("TEST_DATABASE_URL", "sqlite://"),
         "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
         "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
     })
@@ -461,3 +464,38 @@ def test_health_check_reports_database_failure(client, monkeypatch):
     response = client.get("/api/health")
     assert response.status_code == 503
     assert response.get_json()["database"] == "unavailable"
+
+
+@pytest.mark.skipif(
+    not os.getenv("TEST_DATABASE_URL", "").startswith(("postgresql://", "postgresql+")),
+    reason="Row-lock concurrency guarantees require PostgreSQL.",
+)
+def test_concurrent_likes_cannot_exceed_five_interest_slots(client):
+    target_id, target = create_user(client, "concurrent-target@example.com")
+    actors = [create_user(client, f"concurrent-actor{i}@example.com") for i in range(6)]
+    female_fillers = [
+        create_user(client, f"concurrent-filler{i}@example.com") for i in range(5)
+    ]
+    set_profile(client, target, "f")
+    for _, headers in actors:
+        set_profile(client, headers, "m")
+    for _, headers in female_fillers:
+        set_profile(client, headers, "f")
+
+    def send_like(actor):
+        actor_id, headers = actor
+        # Each thread gets its own Flask test client and database session.
+        with client.application.test_client() as thread_client:
+            return thread_client.post(
+                "/api/interactions",
+                headers=headers,
+                json={"target_id": target_id, "action": "like"},
+            ).status_code
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        statuses = list(pool.map(send_like, actors))
+
+    assert statuses.count(201) == 5
+    assert statuses.count(409) == 1
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
+    assert len(client.get("/api/likes/incoming", headers=target).get_json()["likes"]) == 5
