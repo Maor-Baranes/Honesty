@@ -905,6 +905,10 @@ def review_report(report_id):
             Swipe.from_user_id == reported_user_id,
             Swipe.to_user_id == reported_user_id,
         )).delete(synchronize_session=False)
+        ProfileImpression.query.filter(or_(
+            ProfileImpression.viewer_id == reported_user_id,
+            ProfileImpression.profile_id == reported_user_id,
+        )).delete(synchronize_session=False)
     db.session.commit()
     return jsonify({"status": row.status})
 
