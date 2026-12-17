@@ -451,6 +451,7 @@ def discover():
 
 @api.post("/interactions")
 @jwt_required()
+@limiter.limit("120 per hour")
 def interact():
     actor_id = int(get_jwt_identity())
     data = request.get_json(silent=True) or {}
@@ -708,6 +709,7 @@ def require_admin():
 
 
 @api.get("/admin/reports")
+@limiter.limit("10 per minute")
 def admin_reports():
     if not require_admin():
         return jsonify({"error": "Not found."}), 404
@@ -721,6 +723,7 @@ def admin_reports():
 
 
 @api.post("/admin/reports/<int:report_id>")
+@limiter.limit("10 per minute")
 def review_report(report_id):
     if not require_admin():
         return jsonify({"error": "Not found."}), 404
@@ -764,6 +767,7 @@ def review_report(report_id):
 
 
 @api.get("/admin/verifications")
+@limiter.limit("10 per minute")
 def admin_verifications():
     if not require_admin():
         return jsonify({"error": "Not found."}), 404
@@ -779,6 +783,7 @@ def admin_verifications():
 
 
 @api.post("/admin/verifications/<int:request_id>")
+@limiter.limit("10 per minute")
 def review_verification(request_id):
     if not require_admin():
         return jsonify({"error": "Not found."}), 404
@@ -1007,6 +1012,7 @@ def get_messages(match_id):
 
 @api.post("/matches/<int:match_id>/messages")
 @jwt_required()
+@limiter.limit("60 per minute")
 def send_message(match_id):
     user_id = int(get_jwt_identity())
     match = get_authorized_match(match_id, user_id)
