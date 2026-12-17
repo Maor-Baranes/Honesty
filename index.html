@@ -1624,15 +1624,28 @@
     render();
   }
 
+  function apiNotify(message) {
+    toast(message, 5000);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('Honesty', {body:message}); } catch (_) {}
+    }
+  }
+
   async function apiPoll() {
-    if (!apiMode || !apiToken || apiPollBusy || (!activeChatId && activeTab !== 'matches')) return;
+    if (!apiMode || !apiToken || apiPollBusy) return;
     apiPollBusy = true;
     try {
+      const oldLikeIds = new Set(apiIncomingLikes.map(item => String(item.swipe_id)));
+      const oldMatchIds = new Set(apiMatches.map(item => String(item.id)));
       const chatKey = activeChatId;
+      await Promise.all([apiLoadMatches(), apiLoadIncomingLikes(), apiLoadHistory()]);
+      apiSyncState();
+      const newMatches = apiMatches.filter(item => !oldMatchIds.has(String(item.id)));
+      const newLikes = apiIncomingLikes.filter(item => !oldLikeIds.has(String(item.swipe_id)));
+      if (newMatches.length) apiNotify(newMatches.length === 1 ? "It's a match!" : 'You have new matches.');
+      else if (newLikes.length) apiNotify(newLikes.length === 1 ? 'You received a new like.' : 'You received new likes.');
       if (chatKey) {
         const oldMessageCount = (state.MSGS[chatKey] || []).length;
-        await apiLoadMatches();
-        apiSyncState();
         const match = state.M[chatKey];
         if (!match) {
           activeChatId = null;
@@ -1655,8 +1668,6 @@
           log.scrollTop = log.scrollHeight;
         }
       } else {
-        await Promise.all([apiLoadMatches(), apiLoadIncomingLikes(), apiLoadHistory()]);
-        apiSyncState();
         render();
       }
     } catch (err) {
@@ -1722,6 +1733,11 @@
         await apiRequest('/me', {method:'DELETE',body:JSON.stringify({password})});
         apiLogout();
         toast('Account deleted.');
+      } else if (action === 'enable-notifications') {
+        if (!('Notification' in window)) throw new Error('This browser does not support notifications.');
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') throw new Error('Notification permission was not granted.');
+        toast('Browser alerts enabled while Honesty is open.');
       } else if (action === 'change-password') {
         const current_password = $('#currentPassword')?.value || '';
         const new_password = $('#newPassword')?.value || '';
@@ -2132,6 +2148,11 @@
             </div>
           </div>
         ` : `
+          <h3>Notifications</h3>
+          <div class="panel">
+            <p><small>Check for new likes and matches every 20 seconds while the app is open. Browser alerts can appear if permission is enabled.</small></p>
+            <button type="button" class="rules-pill" data-api="enable-notifications">Enable browser alerts</button>
+          </div>
           <h3>Account security</h3>
           <div class="panel">
             <input id="currentPassword" type="password" autocomplete="current-password" placeholder="Current password">
@@ -2789,7 +2810,7 @@
 
   checkExpirations();
   if (apiToken) { apiMode = true; apiRestoreSession(); } else { render(); }
-  setInterval(apiPoll, 8000);
+  setInterval(apiPoll, 20000);
 
   setTimeout(() => {
     state.booting = false;
