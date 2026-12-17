@@ -499,3 +499,42 @@ def test_concurrent_likes_cannot_exceed_five_interest_slots(client):
     assert statuses.count(409) == 1
     assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
     assert len(client.get("/api/likes/incoming", headers=target).get_json()["likes"]) == 5
+
+
+
+def test_actioned_report_removes_user_from_matching_and_releases_slots(client, monkeypatch):
+    reported_id, reported = create_user(client, "moderated-user@example.com")
+    reporter_id, reporter = create_user(client, "moderation-reporter@example.com")
+    set_profile(client, reported, "m")
+    set_profile(client, reporter, "f")
+    liked = client.post("/api/interactions", headers=reported, json={
+        "target_id": reporter_id, "action": "like"
+    })
+    assert liked.status_code == 201
+    matched = client.post("/api/interactions", headers=reporter, json={
+        "target_id": reported_id, "action": "like"
+    })
+    assert matched.status_code == 201
+    match_id = matched.get_json()["match"]["id"]
+
+    report = client.post("/api/reports", headers=reporter, json={
+        "reported_user_id": reported_id, "match_id": match_id,
+        "reason": "Harassment", "description": "Test moderation action.",
+    })
+    assert report.status_code == 201
+    monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
+    queued = client.get("/api/admin/reports", headers={"X-Admin-Token": "test-admin-token"})
+    report_id = next(item["id"] for item in queued.get_json()["reports"]
+                     if item["reported_user_id"] == reported_id)
+    actioned = client.post(
+        f"/api/admin/reports/{report_id}",
+        headers={"X-Admin-Token": "test-admin-token"},
+        json={"status": "actioned"},
+    )
+    assert actioned.status_code == 200
+    assert client.get("/api/matches", headers=reporter).get_json()["matches"] == []
+    assert client.get("/api/likes/incoming", headers=reporter).get_json()["likes"] == []
+    with client.application.app_context():
+        row = db.session.get(Match, match_id)
+        assert row.ended_reason == "moderation"
+        assert row.ended_at is not None
