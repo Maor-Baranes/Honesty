@@ -83,24 +83,36 @@ def like_pass_metrics(profile_ids=None):
     # record impressions at write time, so normal requests never scan history.
     marker = db.session.get(ProfileImpressionBackfill, 1)
     if not marker:
-        known_pairs = set(
-            db.session.query(ProfileImpression.viewer_id, ProfileImpression.profile_id).all()
-        )
-        legacy_pairs = db.session.query(Swipe.from_user_id, Swipe.to_user_id).all()
-        for viewer_id, profile_id in legacy_pairs:
-            if (viewer_id, profile_id) not in known_pairs:
-                record_profile_impression(viewer_id, profile_id)
-                known_pairs.add((viewer_id, profile_id))
         dialect = db.session.get_bind().dialect.name
         if dialect == "postgresql":
             from sqlalchemy.dialects.postgresql import insert
         elif dialect == "sqlite":
             from sqlalchemy.dialects.sqlite import insert
         else:
+            # Fallback for other supported SQLAlchemy dialects.
+            known_pairs = set(
+                db.session.query(ProfileImpression.viewer_id, ProfileImpression.profile_id).all()
+            )
+            for viewer_id, profile_id in db.session.query(
+                Swipe.from_user_id, Swipe.to_user_id
+            ).all():
+                if viewer_id != profile_id and (viewer_id, profile_id) not in known_pairs:
+                    record_profile_impression(viewer_id, profile_id)
+                    known_pairs.add((viewer_id, profile_id))
             db.session.merge(ProfileImpressionBackfill(id=1))
             db.session.commit()
             insert = None
         if insert is not None:
+            # Backfill with one database-side INSERT ... SELECT instead of
+            # loading every historical swipe into application memory.
+            legacy_pairs = select(
+                Swipe.from_user_id, Swipe.to_user_id
+            ).where(Swipe.from_user_id != Swipe.to_user_id)
+            db.session.execute(
+                insert(ProfileImpression)
+                .from_select(["viewer_id", "profile_id"], legacy_pairs)
+                .on_conflict_do_nothing(index_elements=["viewer_id", "profile_id"])
+            )
             db.session.execute(
                 insert(ProfileImpressionBackfill).values(id=1)
                 .on_conflict_do_nothing(index_elements=["id"])
