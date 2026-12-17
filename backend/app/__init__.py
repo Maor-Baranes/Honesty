@@ -59,12 +59,15 @@ def create_app(test_config=None):
 
     @jwt.token_in_blocklist_loader
     def reject_deleted_accounts(jwt_header, jwt_payload):
-        from .models import User
+        from .models import Profile, User
         try:
             user_id = int(jwt_payload.get("sub"))
         except (TypeError, ValueError):
             return True
-        return db.session.get(User, user_id) is None
+        if db.session.get(User, user_id) is None:
+            return True
+        profile = db.session.get(Profile, user_id)
+        return bool((profile.details or {}).get("_moderation_suspended")) if profile else False
 
     # Create newly introduced auxiliary tables on existing deployments without
     # altering existing tables. Existing column changes remain migration-managed.
