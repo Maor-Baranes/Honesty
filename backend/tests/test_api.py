@@ -543,3 +543,23 @@ def test_actioned_report_removes_user_from_matching_and_releases_slots(client, m
         row = db.session.get(Match, match_id)
         assert row.ended_reason == "moderation"
         assert row.ended_at is not None
+
+
+
+def test_activated_sex_cannot_be_cleared_by_omitting_it(client):
+    _, headers = create_user(client, "immutable-sex@example.com")
+    set_profile(client, headers, "f")
+    updated = client.put("/api/me/profile", headers=headers, json={
+        "details": {"mine": ["Directness"]},
+    })
+    assert updated.status_code == 200
+    assert updated.get_json()["profile"]["details"]["sex"] == "f"
+
+
+def test_profile_trait_fields_reject_invalid_shapes(client):
+    _, headers = create_user(client, "invalid-traits@example.com")
+    set_profile(client, headers, "m")
+    invalid = client.put("/api/me/profile", headers=headers, json={
+        "details": {"sex": "m", "mine": "not-a-list"},
+    })
+    assert invalid.status_code == 400
