@@ -291,6 +291,9 @@ def test_gender_like_rates_average_each_users_likes_per_decisions(client):
     assert metrics["male_users_counted"] == 1
     assert metrics["female_profiles_counted"] == 1
     assert metrics["male_profiles_counted"] == 1
+    assert metrics["everyone_average"] == 75.0
+    assert metrics["everyone_users_counted"] == 2
+    assert metrics["you_rate"] == 50.0
 
     with client.application.app_context():
         assert ProfileImpression.query.count() == 4
@@ -315,6 +318,9 @@ def test_historical_swipes_count_as_decisions_without_impression_backfill(client
     assert metrics["female_users_counted"] == 0
     assert metrics["male_average"] == 100.0
     assert metrics["male_users_counted"] == 1
+    assert metrics["everyone_average"] == 100.0
+    assert metrics["everyone_users_counted"] == 1
+    assert metrics["you_rate"] == 100.0
     with client.application.app_context():
         assert ProfileImpression.query.count() == 0
         assert ProfileImpressionBackfill.query.count() == 0
