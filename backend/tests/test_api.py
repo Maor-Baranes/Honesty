@@ -323,6 +323,16 @@ def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
     result = client.get("/api/discover", headers=viewer).get_json()
     assert len(result["profiles"]) == 1
     assert result["profiles"][0]["id"] == good_id
+    # Passing an incompatible profile through the API must not fabricate an
+    # impression that could distort the sex-level like-rate denominator.
+    rejected_pass = client.post("/api/interactions", headers=viewer, json={
+        "target_id": next(
+            profile_id for profile_id, _headers in [
+                (good_id, good), 
+            ]
+        ), "action": "pass"
+    })
+    assert rejected_pass.status_code == 409
 
 
 def test_block_hides_profiles_and_ends_existing_match(client):
