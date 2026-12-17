@@ -534,6 +534,11 @@ def test_actioned_report_removes_user_from_matching_and_releases_slots(client, m
     assert actioned.status_code == 200
     assert client.get("/api/matches", headers=reporter).get_json()["matches"] == []
     assert client.get("/api/likes/incoming", headers=reporter).get_json()["likes"] == []
+    # Existing JWTs and fresh logins are both rejected after moderation suspension.
+    assert client.get("/api/me", headers=reported).status_code == 401
+    assert client.post("/api/auth/login", json={
+        "email": "moderated-user@example.com", "password": "correct-horse-battery",
+    }).status_code == 403
     with client.application.app_context():
         row = db.session.get(Match, match_id)
         assert row.ended_reason == "moderation"
