@@ -728,6 +728,10 @@ def block_user(target_id):
             and_(Swipe.from_user_id == user_id, Swipe.to_user_id == target_id),
             and_(Swipe.from_user_id == target_id, Swipe.to_user_id == user_id),
         )).delete(synchronize_session=False)
+        ProfileImpression.query.filter(or_(
+            and_(ProfileImpression.viewer_id == user_id, ProfileImpression.profile_id == target_id),
+            and_(ProfileImpression.viewer_id == target_id, ProfileImpression.profile_id == user_id),
+        )).delete(synchronize_session=False)
         db.session.commit()
         return jsonify({"status": "blocked"})
     except Exception:
