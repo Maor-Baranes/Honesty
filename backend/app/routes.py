@@ -234,6 +234,8 @@ def login():
     user = User.query.filter_by(email=email).first()
     if not user or not user.check_password(str(data.get("password", ""))):
         return jsonify({"error": "Incorrect email or password."}), 401
+    if user.profile and (user.profile.details or {}).get("_moderation_suspended"):
+        return jsonify({"error": "This account is unavailable."}), 403
     return jsonify({"access_token": create_access_token(identity=str(user.id)),
                     "user_id": user.id})
 
@@ -278,6 +280,7 @@ def update_profile():
     data = request.get_json(silent=True) or {}
     profile = user.profile or Profile(user_id=user.id)
     existing_details = profile.details or {}
+    moderation_suspended = bool(existing_details.get("_moderation_suspended"))
     existing_sex = existing_details.get("sex")
     incoming_details = data.get("details", {})
     if not isinstance(incoming_details, dict):
@@ -341,11 +344,16 @@ def update_profile():
         details = dict(details)
         details.pop("verifyConfirmed", None)
         details.pop("verificationStatus", None)
+        # This server-owned flag cannot be cleared by profile edits.
+        if moderation_suspended:
+            details["_moderation_suspended"] = True
         profile.details = details
     if "is_visible" in data:
         if not isinstance(data["is_visible"], bool):
             return jsonify({"error": "is_visible must be true or false."}), 400
-        profile.is_visible = data["is_visible"]
+        profile.is_visible = data["is_visible"] and not moderation_suspended
+    if moderation_suspended:
+        profile.is_visible = False
     db.session.add(profile)
     db.session.commit()
     return jsonify({"profile": serialize_profile(profile)})
@@ -682,6 +690,10 @@ def review_report(report_id):
         reported_profile = db.session.get(Profile, reported_user_id)
         if reported_profile:
             reported_profile.is_visible = False
+            reported_profile.details = {
+                **(reported_profile.details or {}),
+                "_moderation_suspended": True,
+            }
         active_matches = Match.query.filter(
             Match.ended_at.is_(None),
             or_(Match.user_low_id == reported_user_id,
