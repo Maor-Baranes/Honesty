@@ -610,17 +610,20 @@ def interact():
         if not actor_profile or not target_profile:
             db.session.rollback()
             return jsonify({"error": "Complete both profiles before interacting."}), 409
-        if action == "like":
-            cohort_ids = balanced_discovery_ids(actor_id)
-            if (
-                actor_id not in cohort_ids
-                or target_id not in cohort_ids
-                or (actor_profile.details or {}).get("sex") not in ("f", "m")
-                or (target_profile.details or {}).get("sex") not in ("f", "m")
-                or not passes_mutual_preferences(actor_profile, target_profile)
-            ):
-                db.session.rollback()
-                return jsonify({"error": "This profile does not meet discovery eligibility or both users' preferences."}), 409
+        # Both likes and passes must correspond to a profile the user was
+        # actually eligible to see. Otherwise API callers could manufacture
+        # exposure records for hidden, full, or incompatible profiles.
+        cohort_ids = balanced_discovery_ids(actor_id)
+        if (
+            actor_id not in cohort_ids
+            or target_id not in cohort_ids
+            or (actor_profile.details or {}).get("sex") not in ("f", "m")
+            or (target_profile.details or {}).get("sex") not in ("f", "m")
+            or not passes_mutual_preferences(actor_profile, target_profile)
+            or interest_load(target_id) >= MAX_INTERESTS
+        ):
+            db.session.rollback()
+            return jsonify({"error": "This profile does not meet discovery eligibility or both users' preferences."}), 409
         existing = Swipe.query.filter_by(from_user_id=actor_id, to_user_id=target_id).first()
         if existing:
             return jsonify({"error": "You've already made a decision on this profile."}), 409
