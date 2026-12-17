@@ -411,6 +411,22 @@ def test_blocking_a_pending_like_releases_the_recipient_slot(client):
     })
     assert sixth.status_code == 201
 
+    # Unblocking must not resurrect the removed pending like and overfill slots.
+    unblocked = client.delete(
+        f"/api/users/{actors[0][0]}/block", headers=target
+    )
+    assert unblocked.status_code == 200
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
+    incoming_ids = {
+        item["profile"]["id"]
+        for item in client.get("/api/likes/incoming", headers=target).get_json()["likes"]
+    }
+    assert actors[0][0] not in incoming_ids
+    retry = client.post("/api/interactions", headers=actors[0][1], json={
+        "target_id": target_id, "action": "like"
+    })
+    assert retry.status_code == 409
+
 
 def test_sex_cannot_be_changed_after_profile_activation(client):
     _, headers = create_user(client, "immutable-sex@example.com")
