@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from . import db, limiter
-from .models import User, Profile, Swipe, ProfileImpression, Match, Message, Block, Report, MatchOutcome, VerificationRequest, utcnow
+from .models import User, Profile, Swipe, ProfileImpression, ProfileImpressionBackfill, Match, Message, Block, Report, MatchOutcome, VerificationRequest, utcnow
 
 api = Blueprint("api", __name__)
 MAX_INTERESTS = 5
@@ -79,19 +79,19 @@ def record_profile_impression(viewer_id, profile_id):
 
 
 def like_pass_metrics(profile_ids=None):
-    # Backfill exposure records for pre-existing swipes so historical likes
-    # and passes are not lost when impression tracking is introduced.
-    known_pairs = set(
-        db.session.query(ProfileImpression.viewer_id, ProfileImpression.profile_id).all()
-    )
-    legacy_pairs = db.session.query(Swipe.from_user_id, Swipe.to_user_id).all()
-    backfilled = False
-    for viewer_id, profile_id in legacy_pairs:
-        if (viewer_id, profile_id) not in known_pairs:
-            record_profile_impression(viewer_id, profile_id)
-            known_pairs.add((viewer_id, profile_id))
-            backfilled = True
-    if backfilled:
+    # Backfill historical swipe exposure exactly once. All current swipe paths
+    # record impressions at write time, so normal requests never scan history.
+    marker = db.session.get(ProfileImpressionBackfill, 1)
+    if not marker:
+        known_pairs = set(
+            db.session.query(ProfileImpression.viewer_id, ProfileImpression.profile_id).all()
+        )
+        legacy_pairs = db.session.query(Swipe.from_user_id, Swipe.to_user_id).all()
+        for viewer_id, profile_id in legacy_pairs:
+            if (viewer_id, profile_id) not in known_pairs:
+                record_profile_impression(viewer_id, profile_id)
+                known_pairs.add((viewer_id, profile_id))
+        db.session.add(ProfileImpressionBackfill(id=1))
         db.session.commit()
 
     impression_query = db.session.query(
@@ -671,6 +671,7 @@ def reject_incoming_like(swipe_id):
 
         # A pass in the reverse direction records the recipient's rejection.
         # The sender's original like remains immutable and cannot be repeated.
+        record_profile_impression(user_id, sender_id)
         db.session.add(Swipe(from_user_id=user_id, to_user_id=sender_id, action="pass"))
         db.session.commit()
         return jsonify({"status": "rejected", "incoming_interests": interest_load(user_id)})
