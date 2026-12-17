@@ -85,10 +85,14 @@ def like_pass_metrics(profile_ids=None):
         db.session.query(ProfileImpression.viewer_id, ProfileImpression.profile_id).all()
     )
     legacy_pairs = db.session.query(Swipe.from_user_id, Swipe.to_user_id).all()
+    backfilled = False
     for viewer_id, profile_id in legacy_pairs:
         if (viewer_id, profile_id) not in known_pairs:
             record_profile_impression(viewer_id, profile_id)
             known_pairs.add((viewer_id, profile_id))
+            backfilled = True
+    if backfilled:
+        db.session.commit()
 
     impression_query = db.session.query(
         ProfileImpression.profile_id, func.count(ProfileImpression.id)
