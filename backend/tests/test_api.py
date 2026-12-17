@@ -261,7 +261,7 @@ def test_gender_like_rates_use_unique_profile_impressions_not_only_swipes(client
         "target_id": m1_id, "action": "like"
     }).status_code == 201
 
-    balance = client.get("/api/discover", headers=m2).get_json()["balance"]
+    balance = client.get("/api/discover", headers=m1).get_json()["balance"]
     metrics = balance["like_pass"]
     assert metrics["female_average"] == 50.0
     assert metrics["male_average"] == 50.0
