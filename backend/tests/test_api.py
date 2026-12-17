@@ -143,9 +143,14 @@ def test_rejecting_incoming_like_frees_slot_and_allows_sixth_like(client):
     incoming = client.get("/api/likes/incoming", headers=target).get_json()["likes"]
     assert len(incoming) == 5
     rejected_id = incoming[0]["swipe_id"]
+    rejected_sender_id = incoming[0]["profile"]["id"]
     rejected = client.post(f"/api/likes/incoming/{rejected_id}/reject", headers=target, json={})
     assert rejected.status_code == 200
     assert rejected.get_json()["incoming_interests"] == 4
+    with client.application.app_context():
+        assert ProfileImpression.query.filter_by(
+            viewer_id=target_id, profile_id=rejected_sender_id
+        ).count() == 1
 
     remaining = client.get("/api/likes/incoming", headers=target).get_json()["likes"]
     assert len(remaining) == 4
@@ -382,6 +387,8 @@ def test_blind_date_creates_a_real_match_without_prior_swipes(client):
     assert response.status_code == 201, response.get_json()
     assert client.get("/api/matches", headers=male).get_json()["matches"][0]["id"] == response.get_json()["match_id"]
     assert client.get("/api/matches", headers=female).get_json()["matches"][0]["id"] == response.get_json()["match_id"]
+    with client.application.app_context():
+        assert ProfileImpression.query.count() == 2
 
 
 def test_ended_match_cannot_receive_messages(client):
