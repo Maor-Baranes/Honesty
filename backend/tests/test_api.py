@@ -93,6 +93,36 @@ def test_five_interest_cap_blocks_sixth_incoming_like(client):
     assert "limit of 5" in response.get_json()["error"]
 
 
+def test_ending_a_match_releases_exactly_one_interest_slot(client):
+    target_id, target = create_user(client, "end-match-slot-target@example.com")
+    actors = [create_user(client, f"end-match-slot-actor{i}@example.com") for i in range(5)]
+    fillers = [create_user(client, f"end-match-slot-filler{i}@example.com") for i in range(5)]
+    set_profile(client, target, "f")
+    for _, headers in actors:
+        set_profile(client, headers, "m")
+    for _, headers in fillers:
+        set_profile(client, headers, "f")
+
+    for actor_id, headers in actors:
+        response = client.post("/api/interactions", headers=headers, json={
+            "target_id": target_id, "action": "like"
+        })
+        assert response.status_code == 201
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
+
+    matched = client.post("/api/interactions", headers=target, json={
+        "target_id": actors[0][0], "action": "like"
+    })
+    assert matched.status_code == 201
+    match_id = matched.get_json()["match"]["id"]
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
+
+    ended = client.post(f"/api/matches/{match_id}/end", headers=target, json={})
+    assert ended.status_code == 200
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 4
+    assert len(client.get("/api/likes/incoming", headers=target).get_json()["likes"]) == 4
+
+
 def test_rejecting_incoming_like_frees_slot_and_allows_sixth_like(client):
     target_id, target = create_user(client, "target-reject@example.com")
     actors = [create_user(client, f"reject-actor{i}@example.com") for i in range(6)]
