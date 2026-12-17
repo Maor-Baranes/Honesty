@@ -344,6 +344,16 @@ def update_profile():
         details = dict(details)
         details.pop("verifyConfirmed", None)
         details.pop("verificationStatus", None)
+        # Once activated, sex is immutable even if a client omits the field.
+        if existing_sex:
+            details["sex"] = existing_sex
+        for field in ("mine", "flaws", "red", "green"):
+            values = details.get(field, [])
+            if not isinstance(values, list) or len(values) > 40 or any(
+                not isinstance(item, str) or len(item) > 80 for item in values
+            ):
+                return jsonify({"error": f"{field} must be a list of up to 40 short text values."}), 400
+            details[field] = list(dict.fromkeys(item.strip() for item in values if item.strip()))
         # This server-owned flag cannot be cleared by profile edits.
         if moderation_suspended:
             details["_moderation_suspended"] = True
