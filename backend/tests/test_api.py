@@ -240,16 +240,22 @@ def test_gender_like_rates_use_unique_profile_impressions_not_only_swipes(client
     set_profile(client, f1, "f")
     set_profile(client, f2, "f")
 
-    # Each sex receives two actual profile impressions, including the profile
-    # that is merely viewed and never receives a swipe.
+    # Loading the discovery list is not itself an impression. Only the
+    # card actually displayed to the user is recorded.
     first_male_view = client.get("/api/discover", headers=m1).get_json()
     first_female_view = client.get("/api/discover", headers=f1).get_json()
     assert len(first_male_view["profiles"]) == 2
     assert len(first_female_view["profiles"]) == 2
+    for profile in first_male_view["profiles"]:
+        assert client.post(f"/api/discover/{profile['id']}/view", headers=m1, json={}).status_code == 200
+    for profile in first_female_view["profiles"]:
+        assert client.post(f"/api/discover/{profile['id']}/view", headers=f1, json={}).status_code == 200
 
-    # Re-fetching the same cards must not inflate the visibility denominator.
-    client.get("/api/discover", headers=m1)
-    client.get("/api/discover", headers=f1)
+    # Repeated display reports are idempotent, not extra impressions.
+    for profile in first_male_view["profiles"]:
+        assert client.post(f"/api/discover/{profile['id']}/view", headers=m1, json={}).status_code == 200
+    for profile in first_female_view["profiles"]:
+        assert client.post(f"/api/discover/{profile['id']}/view", headers=f1, json={}).status_code == 200
 
     assert client.post("/api/interactions", headers=m1, json={
         "target_id": f1_id, "action": "like"
