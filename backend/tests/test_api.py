@@ -305,6 +305,11 @@ def test_block_hides_profiles_and_ends_existing_match(client):
     match_id = matched.get_json()["match"]["id"]
     response = client.post(f"/api/users/{b_id}/block", headers=a, json={})
     assert response.status_code == 200
+    with client.application.app_context():
+        assert ProfileImpression.query.filter(
+            ((ProfileImpression.viewer_id == a_id) & (ProfileImpression.profile_id == b_id))
+            | ((ProfileImpression.viewer_id == b_id) & (ProfileImpression.profile_id == a_id))
+        ).count() == 0
     assert client.get("/api/matches", headers=a).get_json()["matches"] == []
     assert client.get("/api/matches", headers=b).get_json()["matches"] == []
     assert client.post(f"/api/users/{b_id}/block", headers=a, json={}).status_code == 200
