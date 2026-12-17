@@ -806,10 +806,14 @@ def review_verification(request_id):
 
 @api.delete("/me")
 @jwt_required()
+@limiter.limit("3 per hour")
 def delete_account():
     user = current_user()
     if not user:
         return jsonify({"error": "Account not found."}), 404
+    data = request.get_json(silent=True) or {}
+    if not user.check_password(str(data.get("password", ""))):
+        return jsonify({"error": "Enter your current password to delete this account."}), 401
     user_id = user.id
     try:
         # Serialize account deletion against likes, blocks and match creation.
