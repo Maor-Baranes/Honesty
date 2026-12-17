@@ -360,6 +360,23 @@ def test_account_deletion_removes_user_data(client):
     assert client.get("/api/me", headers=headers).status_code == 401
 
 
+def test_auth_rejects_passwords_over_256_characters(client):
+    too_long = "x" * 257
+    registration = client.post("/api/auth/register", json={
+        "email": "too-long-password@example.com",
+        "password": too_long,
+        "name": "Long Password",
+    })
+    assert registration.status_code == 400
+
+    user_id, headers = create_user(client, "long-login-password@example.com")
+    login = client.post("/api/auth/login", json={
+        "email": "long-login-password@example.com",
+        "password": too_long,
+    })
+    assert login.status_code == 401
+
+
 def test_password_change_requires_current_password(client):
     _, headers = create_user(client, "password-change@example.com")
     wrong = client.put("/api/me/password", headers=headers, json={
