@@ -832,18 +832,22 @@ def review_verification(request_id):
 @jwt_required()
 @limiter.limit("3 per hour")
 def delete_account():
-    user = current_user()
-    if not user:
-        return jsonify({"error": "Account not found."}), 404
+    user_id = int(get_jwt_identity())
     data = request.get_json(silent=True) or {}
-    if not user.check_password(str(data.get("password", ""))):
-        return jsonify({"error": "Enter your current password to delete this account."}), 401
-    user_id = user.id
     try:
-        # Serialize account deletion against likes, blocks and match creation.
-        db.session.execute(
+        # Lock and refresh the account before checking its password. Checking
+        # before the lock permits a password change to race with deletion:
+        # an old password could be accepted after a newer one was committed.
+        user = db.session.execute(
             select(User).where(User.id == user_id).with_for_update()
+            .execution_options(populate_existing=True)
         ).scalars().first()
+        if not user:
+            db.session.rollback()
+            return jsonify({"error": "Account not found."}), 404
+        if not user.check_password(str(data.get("password", ""))):
+            db.session.rollback()
+            return jsonify({"error": "Enter your current password to delete this account."}), 401
         match_ids = [row.id for row in Match.query.filter(or_(
             Match.user_low_id == user_id, Match.user_high_id == user_id
         )).all()]
