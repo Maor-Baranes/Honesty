@@ -583,3 +583,28 @@ def test_clients_cannot_set_internal_moderation_state(client):
     assert updated.status_code == 200
     assert "_moderation_suspended" not in updated.get_json()["profile"]["details"]
     assert client.get("/api/me", headers=headers).status_code == 200
+
+
+
+def test_api_traffic_expires_stale_matches_globally(client):
+    user_a_id, user_a = create_user(client, "sweeper-a@example.com")
+    user_b_id, user_b = create_user(client, "sweeper-b@example.com")
+    set_profile(client, user_a, "f")
+    set_profile(client, user_b, "m")
+    client.post("/api/interactions", headers=user_a, json={
+        "target_id": user_b_id, "action": "like"
+    })
+    result = client.post("/api/interactions", headers=user_b, json={
+        "target_id": user_a_id, "action": "like"
+    })
+    match_id = result.get_json()["match"]["id"]
+    with client.application.app_context():
+        match = db.session.get(Match, match_id)
+        match.last_message_at = utcnow() - timedelta(hours=49)
+        db.session.commit()
+
+    assert client.get("/api/me", headers=user_a).status_code == 200
+    with client.application.app_context():
+        match = db.session.get(Match, match_id)
+        assert match.ended_reason == "expired"
+        assert match.ended_at is not None
