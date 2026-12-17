@@ -502,10 +502,6 @@ def discover():
                         if passes_mutual_preferences(viewer, p)
                         and not is_blocked_either_way(viewer_id, p.user_id)
                         and interest_load(p.user_id) < MAX_INTERESTS]
-    for profile in visible_profiles:
-        record_profile_impression(viewer_id, profile.user_id)
-    if visible_profiles:
-        db.session.commit()
     visible = [serialize_profile(p) for p in visible_profiles]
     counts = {"f": 0, "m": 0}
     for profile_id in cohort_ids:
@@ -519,6 +515,30 @@ def discover():
         "your_profile_in_cohort": viewer_id in cohort_ids,
         "like_pass": like_pass_metrics(cohort_ids),
     }})
+
+
+@api.post("/discover/<int:target_id>/view")
+@jwt_required()
+@limiter.limit("300 per hour")
+def record_discovery_view(target_id):
+    viewer_id = int(get_jwt_identity())
+    if target_id == viewer_id:
+        return jsonify({"error": "Profile not found."}), 404
+    viewer = db.session.get(Profile, viewer_id)
+    candidate = db.session.get(Profile, target_id)
+    if (
+        not viewer or not candidate
+        or viewer_id not in balanced_discovery_ids(viewer_id)
+        or target_id not in balanced_discovery_ids(viewer_id)
+        or not passes_mutual_preferences(viewer, candidate)
+        or is_blocked_either_way(viewer_id, target_id)
+        or interest_load(target_id) >= MAX_INTERESTS
+        or Swipe.query.filter_by(from_user_id=viewer_id, to_user_id=target_id).first()
+    ):
+        return jsonify({"error": "This profile is no longer available to view."}), 409
+    record_profile_impression(viewer_id, target_id)
+    db.session.commit()
+    return jsonify({"status": "recorded"})
 
 
 @api.post("/interactions")
@@ -929,6 +949,10 @@ def delete_account():
         MatchOutcome.query.filter_by(user_id=user_id).delete(synchronize_session=False)
         Match.query.filter(or_(Match.user_low_id == user_id, Match.user_high_id == user_id)).delete(synchronize_session=False)
         Swipe.query.filter(or_(Swipe.from_user_id == user_id, Swipe.to_user_id == user_id)).delete(synchronize_session=False)
+        ProfileImpression.query.filter(or_(
+            ProfileImpression.viewer_id == user_id,
+            ProfileImpression.profile_id == user_id,
+        )).delete(synchronize_session=False)
         Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id)).delete(synchronize_session=False)
         Report.query.filter(Report.reporter_id == user_id).update({Report.reporter_id: None}, synchronize_session=False)
         Report.query.filter(Report.reported_user_id == user_id).update({Report.reported_user_id: None}, synchronize_session=False)
