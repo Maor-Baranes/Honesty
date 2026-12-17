@@ -2176,9 +2176,10 @@
     }
 
     app.innerHTML = bodyHtml + renderRulesAndPrefsModal();
-    if (apiMode && currentPerson) {
-      const viewedId = String(currentPerson.id);
-      if (!apiViewedIds.has(viewedId)) {
+    const displayedCard = apiMode ? $('#card') : null;
+    if (displayedCard) {
+      const viewedId = String(displayedCard.dataset.id || '');
+      if (viewedId && !apiViewedIds.has(viewedId)) {
         apiViewedIds.add(viewedId);
         apiRequest('/discover/' + Number(viewedId) + '/view', {method:'POST', body:'{}'})
           .catch(() => apiViewedIds.delete(viewedId));
