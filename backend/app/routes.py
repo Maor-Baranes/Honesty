@@ -731,16 +731,22 @@ def review_report(report_id):
     status = data.get("status")
     if status not in ("reviewed", "dismissed", "actioned"):
         return jsonify({"error": "Invalid report status."}), 400
+    # Match account deletion's User -> Report lock order. Locking the report
+    # first can deadlock against deletion, which holds the user row while
+    # clearing report foreign keys.
+    initial = db.session.get(Report, report_id)
+    if not initial or initial.status != "open":
+        return jsonify({"error": "Open report not found."}), 404
+    reported_user_id = initial.reported_user_id if status == "actioned" else None
+    if reported_user_id:
+        db.session.execute(
+            select(User).where(User.id == reported_user_id).with_for_update()
+        ).scalars().first()
     row = Report.query.filter_by(id=report_id).with_for_update().first()
     if not row or row.status != "open":
         return jsonify({"error": "Open report not found."}), 404
     row.status = status
-    if status == "actioned" and row.reported_user_id:
-        reported_user_id = row.reported_user_id
-        # Follow the same User -> Match lock order as interactions and account deletion.
-        db.session.execute(
-            select(User).where(User.id == reported_user_id).with_for_update()
-        ).scalars().first()
+    if status == "actioned" and row.reported_user_id == reported_user_id and reported_user_id:
         reported_profile = db.session.get(Profile, reported_user_id)
         if reported_profile:
             reported_profile.is_visible = False
@@ -791,6 +797,14 @@ def review_verification(request_id):
     status = data.get("status")
     if status not in ("approved", "rejected"):
         return jsonify({"error": "status must be approved or rejected."}), 400
+    # Account deletion locks User before deleting verification rows; use the
+    # same order here to avoid a User <-> VerificationRequest deadlock.
+    initial = db.session.get(VerificationRequest, request_id)
+    if not initial or initial.status != "pending":
+        return jsonify({"error": "Pending request not found."}), 404
+    db.session.execute(
+        select(User).where(User.id == initial.user_id).with_for_update()
+    ).scalars().first()
     row = VerificationRequest.query.filter_by(id=request_id).with_for_update().first()
     if not row or row.status != "pending":
         return jsonify({"error": "Pending request not found."}), 404
