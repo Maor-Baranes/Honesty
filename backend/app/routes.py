@@ -79,71 +79,81 @@ def record_profile_impression(viewer_id, profile_id):
 
 
 def like_pass_metrics(profile_ids=None):
-    # Backfill historical swipe exposure exactly once. All current swipe paths
-    # record impressions at write time, so normal requests never scan history.
-    marker = db.session.get(ProfileImpressionBackfill, 1)
-    if not marker:
-        dialect = db.session.get_bind().dialect.name
-        if dialect == "postgresql":
-            from sqlalchemy.dialects.postgresql import insert
-        elif dialect == "sqlite":
-            from sqlalchemy.dialects.sqlite import insert
-        else:
-            # Fallback for other supported SQLAlchemy dialects.
-            known_pairs = set(
-                db.session.query(ProfileImpression.viewer_id, ProfileImpression.profile_id).all()
-            )
-            for viewer_id, profile_id in db.session.query(
-                Swipe.from_user_id, Swipe.to_user_id
-            ).all():
-                if viewer_id != profile_id and (viewer_id, profile_id) not in known_pairs:
-                    record_profile_impression(viewer_id, profile_id)
-                    known_pairs.add((viewer_id, profile_id))
-            db.session.merge(ProfileImpressionBackfill(id=1))
-            db.session.commit()
-            insert = None
-        if insert is not None:
-            # Backfill with one database-side INSERT ... SELECT instead of
-            # loading every historical swipe into application memory.
-            legacy_pairs = select(
-                Swipe.from_user_id, Swipe.to_user_id
-            ).where(Swipe.from_user_id != Swipe.to_user_id)
-            db.session.execute(
-                insert(ProfileImpression)
-                .from_select(["viewer_id", "profile_id"], legacy_pairs)
-                .on_conflict_do_nothing(index_elements=["viewer_id", "profile_id"])
-            )
-            db.session.execute(
-                insert(ProfileImpressionBackfill).values(id=1)
-                .on_conflict_do_nothing(index_elements=["id"])
-            )
-            db.session.commit()
-
-    impression_query = db.session.query(
-        ProfileImpression.profile_id, func.count(ProfileImpression.id)
-    ).group_by(ProfileImpression.profile_id)
-    like_query = db.session.query(
-        Swipe.to_user_id, func.count(Swipe.id)
-    ).filter(Swipe.action == "like").group_by(Swipe.to_user_id)
+    # Per-user decision rate: likes / (likes + passes). Profiles with no
+    # decisions are excluded because their rate is undefined. Impressions
+    # deliberately do not enter either the numerator or denominator.
+    decision_query = db.session.query(
+        Swipe.from_user_id,
+        Swipe.action,
+        func.count(Swipe.id),
+    ).group_by(Swipe.from_user_id, Swipe.action)
     if profile_ids is not None:
         ids = list(profile_ids)
-        impression_query = impression_query.filter(ProfileImpression.profile_id.in_(ids))
-        like_query = like_query.filter(Swipe.to_user_id.in_(ids))
-    impressions = dict(impression_query.all())
-    likes = dict(like_query.all())
-    profiles = Profile.query.filter(Profile.user_id.in_(list(impressions))).all() if impressions else []
-    totals = {"f": [], "m": []}
+        if not ids:
+            return {
+                "female_average": None, "male_average": None,
+                "female_users_counted": 0, "male_users_counted": 0,
+                "female_profiles_counted": 0, "male_profiles_counted": 0,
+            }
+        decision_query = decision_query.filter(Swipe.from_user_id.in_(ids))
+
+    decisions = {}
+    for user_id, action, count in decision_query.all():
+        row = decisions.setdefault(user_id, {"likes": 0, "passes": 0})
+        if action == "like":
+            row["likes"] += count
+        elif action == "pass":
+            row["passes"] += count
+
+    profiles = Profile.query.filter(Profile.user_id.in_(list(decisions))).all() if decisions else []
+    rates = {"f": [], "m": []}
     for profile in profiles:
         sex = (profile.details or {}).get("sex")
-        views = impressions.get(profile.user_id, 0)
-        if sex in totals and views:
-            totals[sex].append(100.0 * likes.get(profile.user_id, 0) / views)
+        row = decisions.get(profile.user_id, {})
+        total = row.get("likes", 0) + row.get("passes", 0)
+        if sex in rates and total:
+            rates[sex].append(100.0 * row.get("likes", 0) / total)
+
+    female_count = len(rates["f"])
+    male_count = len(rates["m"])
     return {
-        "female_average": round(sum(totals["f"]) / len(totals["f"]), 2) if totals["f"] else None,
-        "male_average": round(sum(totals["m"]) / len(totals["m"]), 2) if totals["m"] else None,
-        "female_profiles_counted": len(totals["f"]),
-        "male_profiles_counted": len(totals["m"]),
+        "female_average": round(sum(rates["f"]) / female_count, 2) if female_count else None,
+        "male_average": round(sum(rates["m"]) / male_count, 2) if male_count else None,
+        "female_users_counted": female_count,
+        "male_users_counted": male_count,
+        # Retain the old response keys for compatibility with existing clients.
+        "female_profiles_counted": female_count,
+        "male_profiles_counted": male_count,
     }
+
+
+def successful_meeting_counts():
+    # A match is successful only if both participants independently reported
+    # "met". One-sided or conflicting reports never count.
+    confirmed_matches = db.session.query(
+        MatchOutcome.match_id.label("match_id")
+    ).filter(
+        MatchOutcome.outcome == "met"
+    ).group_by(
+        MatchOutcome.match_id
+    ).having(
+        func.count(MatchOutcome.user_id) == 2
+    ).subquery()
+
+    participants = db.session.query(
+        Match.user_low_id.label("user_id"),
+        Match.id.label("match_id"),
+    ).join(confirmed_matches, confirmed_matches.c.match_id == Match.id).union_all(
+        db.session.query(
+            Match.user_high_id.label("user_id"),
+            Match.id.label("match_id"),
+        ).join(confirmed_matches, confirmed_matches.c.match_id == Match.id)
+    ).subquery()
+
+    return db.session.query(
+        participants.c.user_id.label("user_id"),
+        func.count(participants.c.match_id).label("success_count"),
+    ).group_by(participants.c.user_id).subquery()
 
 
 def balanced_discovery_ids(viewer_id):
@@ -521,18 +531,26 @@ def discover():
     # age/dealbreaker/block/slot filters after a single LIMIT would otherwise
     # let 300 incompatible early IDs hide every compatible profile after them.
     visible_profiles = []
-    last_profile_id = 0
+    success_counts = successful_meeting_counts()
+    scan_offset = 0
     while len(visible_profiles) < 300:
-        batch = Profile.query.filter(
-            Profile.user_id > last_profile_id,
+        # Least successful meeting count gets first exposure. Ties retain a
+        # stable user-ID order; the existing eligibility and five-slot rules
+        # still apply before a profile can be returned.
+        batch = Profile.query.outerjoin(
+            success_counts, success_counts.c.user_id == Profile.user_id
+        ).filter(
             Profile.user_id != viewer_id,
             Profile.user_id.in_(cohort_ids),
             Profile.is_visible.is_(True),
             ~Profile.user_id.in_(already_seen),
-        ).order_by(Profile.user_id.asc()).limit(300).all()
+        ).order_by(
+            func.coalesce(success_counts.c.success_count, 0).asc(),
+            Profile.user_id.asc(),
+        ).offset(scan_offset).limit(300).all()
         if not batch:
             break
-        last_profile_id = batch[-1].user_id
+        scan_offset += len(batch)
         for profile in batch:
             if (
                 passes_mutual_preferences(viewer, profile)
