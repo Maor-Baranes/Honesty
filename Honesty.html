@@ -1671,7 +1671,15 @@
         render();
       }
     } catch (err) {
-      if (/expired|conversation/i.test(err.message || '') && activeChatId) {
+      if (/401|unauthorized|token has expired|missing authorization/i.test(err.message || '')) {
+        localStorage.removeItem(API_TOKEN_KEY);
+        apiToken = '';
+        apiProfile = null;
+        apiMode = true;
+        apiError = 'Your session expired. Please log in again.';
+        activeChatId = null;
+        renderApiApp();
+      } else if (/expired|conversation/i.test(err.message || '') && activeChatId) {
         activeChatId = null;
         activeTab = 'matches';
         await Promise.all([apiLoadMatches(), apiLoadIncomingLikes(), apiLoadHistory()]);
