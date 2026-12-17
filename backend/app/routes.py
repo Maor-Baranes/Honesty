@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import aliased
 
@@ -556,8 +556,10 @@ def discover():
         total_count = func.coalesce(match_counts.c.total_count, 0)
         success_ratio = success_count / func.nullif(total_count, 0)
         protected = (total_count > 0) & (success_count * 5 >= total_count)
-        threshold = 20 + 5 * func.ceil(success_count / 2.0)
-        excess_matches = func.greatest(total_count - threshold, 0)
+        threshold = 20 + 5 * func.cast((success_count + 1) / 2, db.Integer)
+        excess_matches = case(
+            (total_count > threshold, total_count - threshold), else_=0
+        )
         batch = Profile.query.outerjoin(
             success_counts, success_counts.c.user_id == Profile.user_id
         ).outerjoin(
