@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import create_app, db
-from app.models import Match, Profile, ProfileImpression, Report, VerificationRequest, utcnow
+from app.models import Match, Profile, ProfileImpression, ProfileImpressionBackfill, Report, Swipe, VerificationRequest, utcnow
 from datetime import timedelta
 
 
@@ -283,6 +283,31 @@ def test_gender_like_rates_use_unique_profile_impressions_not_only_swipes(client
 
     with client.application.app_context():
         assert ProfileImpression.query.count() == 4
+
+
+def test_legacy_swipes_are_backfilled_into_impression_denominator(client):
+    male_id, male = create_user(client, "legacy-ratio-male@example.com")
+    female_id, _ = create_user(client, "legacy-ratio-female@example.com")
+    set_profile(client, male, "m")
+    set_profile(client, _ , "f")
+
+    # Simulate a swipe created before impression tracking existed.
+    with client.application.app_context():
+        db.session.add(Swipe(
+            from_user_id=male_id, to_user_id=female_id, action="like"
+        ))
+        db.session.commit()
+        assert ProfileImpression.query.count() == 0
+        assert ProfileImpressionBackfill.query.count() == 0
+
+    metrics = client.get("/api/discover", headers=male).get_json()["balance"]["like_pass"]
+    assert metrics["female_average"] == 100.0
+    assert metrics["female_profiles_counted"] == 1
+    with client.application.app_context():
+        assert ProfileImpression.query.filter_by(
+            viewer_id=male_id, profile_id=female_id
+        ).count() == 1
+        assert ProfileImpressionBackfill.query.count() == 1
 
 
 def test_discovery_applies_must_have_and_mutual_red_flag_filters(client):
