@@ -234,8 +234,8 @@ def register():
     password = str(data.get("password", ""))
     if "@" not in email or len(email) > 254:
         return jsonify({"error": "A valid email is required."}), 400
-    if len(password) < 10:
-        return jsonify({"error": "Password must be at least 10 characters."}), 400
+    if len(password) < 10 or len(password) > 256:
+        return jsonify({"error": "Password must be 10–256 characters."}), 400
     if User.query.filter_by(email=email).first():
         return jsonify({"error": "An account with this email already exists."}), 409
 
@@ -258,8 +258,11 @@ def register():
 def login():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
+    password = str(data.get("password", ""))
+    if len(password) > 256:
+        return jsonify({"error": "Incorrect email or password."}), 401
     user = User.query.filter_by(email=email).first()
-    if not user or not user.check_password(str(data.get("password", ""))):
+    if not user or not user.check_password(password):
         return jsonify({"error": "Incorrect email or password."}), 401
     if user.profile and (user.profile.details or {}).get("_moderation_suspended"):
         return jsonify({"error": "This account is unavailable."}), 403
