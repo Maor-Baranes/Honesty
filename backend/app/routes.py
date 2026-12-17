@@ -857,6 +857,7 @@ def delete_account():
 
 @api.post("/discover/blind-date")
 @jwt_required()
+@limiter.limit("10 per hour")
 def blind_date():
     user_id = int(get_jwt_identity())
     viewer = db.session.get(Profile, user_id)
@@ -888,9 +889,25 @@ def blind_date():
             select(User).where(User.id.in_([user_id, candidate.user_id]))
             .order_by(User.id).with_for_update()
         ).scalars().all()
-        if is_blocked_either_way(user_id, candidate.user_id):
+        # Candidate selection happens before acquiring the account locks. Refresh
+        # both profiles and repeat every eligibility check after locking so a
+        # concurrent profile edit, visibility change, or cohort rebalance cannot
+        # turn a stale candidate into an unintended match.
+        db.session.expire(viewer)
+        db.session.expire(candidate)
+        viewer = db.session.get(Profile, user_id)
+        candidate = db.session.get(Profile, candidate.user_id)
+        cohort_ids = balanced_discovery_ids(user_id)
+        if (
+            not viewer or not candidate
+            or user_id not in cohort_ids
+            or candidate.user_id not in cohort_ids
+            or not passes_mutual_preferences(viewer, candidate)
+            or not viewer.is_visible or not candidate.is_visible
+            or is_blocked_either_way(user_id, candidate.user_id)
+        ):
             db.session.rollback()
-            return jsonify({"error": "That participant is no longer available."}), 409
+            return jsonify({"error": "That participant is no longer eligible."}), 409
         if interest_load(user_id) >= MAX_INTERESTS or interest_load(candidate.user_id) >= MAX_INTERESTS:
             db.session.rollback()
             return jsonify({"error": "A participant has filled all five interest slots."}), 409
