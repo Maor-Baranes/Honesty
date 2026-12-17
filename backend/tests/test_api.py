@@ -266,9 +266,17 @@ def test_verification_cannot_be_self_granted_and_requires_admin_review(client, m
     assert request_result.get_json()["status"] == "pending"
     request_id = request_result.get_json()["request_id"]
     monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
+    missing_note = client.post(f"/api/admin/verifications/{request_id}",
+                               headers={"X-Admin-Token": "test-admin-token"},
+                               json={"status": "approved"})
+    assert missing_note.status_code == 400
+    duplicate = client.post("/api/verification/request", headers=headers,
+                            json={"method": "Government ID / Passport Verification"})
+    assert duplicate.status_code == 200
+    assert duplicate.get_json()["request_id"] == request_id
     reviewed = client.post(f"/api/admin/verifications/{request_id}",
                            headers={"X-Admin-Token": "test-admin-token"},
-                           json={"status": "approved"})
+                           json={"status": "approved", "note": "Evidence checked manually."})
     assert reviewed.status_code == 200
     profile = client.get("/api/me", headers=headers).get_json()["profile"]
     assert profile["details"]["verifyConfirmed"] is True
