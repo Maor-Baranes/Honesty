@@ -78,10 +78,10 @@ def record_profile_impression(viewer_id, profile_id):
     db.session.execute(statement)
 
 
-def like_pass_metrics(profile_ids=None):
-    # Per-user decision rate: likes / (likes + passes). Profiles with no
-    # decisions are excluded because their rate is undefined. Impressions
-    # deliberately do not enter either the numerator or denominator.
+def like_pass_metrics(profile_ids=None, viewer_id=None):
+    # Each user's rate is likes / (likes + passes). Group averages are
+    # unweighted means of individual rates; users with no decisions are omitted.
+    # Impressions and discovery exposure never enter this metric.
     decision_query = db.session.query(
         Swipe.from_user_id,
         Swipe.action,
@@ -91,7 +91,9 @@ def like_pass_metrics(profile_ids=None):
         ids = list(profile_ids)
         if not ids:
             return {
-                "female_average": None, "male_average": None,
+                "everyone_average": None, "female_average": None,
+                "male_average": None, "you_rate": None,
+                "everyone_users_counted": 0,
                 "female_users_counted": 0, "male_users_counted": 0,
                 "female_profiles_counted": 0, "male_profiles_counted": 0,
             }
@@ -107,21 +109,35 @@ def like_pass_metrics(profile_ids=None):
 
     profiles = Profile.query.filter(Profile.user_id.in_(list(decisions))).all() if decisions else []
     rates = {"f": [], "m": []}
+    all_rates = []
     for profile in profiles:
-        sex = (profile.details or {}).get("sex")
         row = decisions.get(profile.user_id, {})
         total = row.get("likes", 0) + row.get("passes", 0)
-        if sex in rates and total:
-            rates[sex].append(100.0 * row.get("likes", 0) / total)
+        if not total:
+            continue
+        rate = 100.0 * row.get("likes", 0) / total
+        all_rates.append(rate)
+        sex = (profile.details or {}).get("sex")
+        if sex in rates:
+            rates[sex].append(rate)
 
     female_count = len(rates["f"])
     male_count = len(rates["m"])
     return {
+        "everyone_average": round(sum(all_rates) / len(all_rates), 2) if all_rates else None,
         "female_average": round(sum(rates["f"]) / female_count, 2) if female_count else None,
         "male_average": round(sum(rates["m"]) / male_count, 2) if male_count else None,
+        "you_rate": (
+            round(100.0 * decisions[viewer_id]["likes"] /
+                  (decisions[viewer_id]["likes"] + decisions[viewer_id]["passes"]), 2)
+            if viewer_id in decisions and
+               decisions[viewer_id]["likes"] + decisions[viewer_id]["passes"] > 0
+            else None
+        ),
+        "everyone_users_counted": len(all_rates),
         "female_users_counted": female_count,
         "male_users_counted": male_count,
-        # Retain the old response keys for compatibility with existing clients.
+        # Retain old response keys for compatibility with existing clients.
         "female_profiles_counted": female_count,
         "male_profiles_counted": male_count,
     }
@@ -539,7 +555,7 @@ def discover():
                 p for p in cohort_ids
                 if (db.session.get(Profile, p).details or {}).get("sex") == "m"
             ]), "your_profile_in_cohort": False,
-            "like_pass": like_pass_metrics(),
+            "like_pass": like_pass_metrics(viewer_id=viewer_id),
         }})
     # Scan in bounded batches until 300 eligible cards are found. Applying
     # age/dealbreaker/block/slot filters after a single LIMIT would otherwise
@@ -602,7 +618,7 @@ def discover():
         "status": "balanced" if cohort_ids else "waiting",
         "discoverable_female": counts["f"], "discoverable_male": counts["m"],
         "your_profile_in_cohort": viewer_id in cohort_ids,
-        "like_pass": like_pass_metrics(),
+        "like_pass": like_pass_metrics(viewer_id=viewer_id),
     }})
 
 
