@@ -573,7 +573,7 @@ def discover():
             # Qualified users (>=20%) are rewarded; among them, higher
             # success ratios rank first. Others are ordered by excess volume.
             protected.desc(),
-            func.coalesce(success_ratio, 0).desc(),
+            case((protected, func.coalesce(success_ratio, 0)), else_=0).desc(),
             excess_matches.asc(),
             success_count.asc(),
             total_count.asc(),
