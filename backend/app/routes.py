@@ -155,6 +155,20 @@ def successful_meeting_counts():
         func.count(participants.c.match_id).label("success_count"),
     ).group_by(participants.c.user_id).subquery()
 
+def total_match_counts():
+    # Count every historical match, including ended and expired conversations.
+    participants = db.session.query(
+        Match.user_low_id.label("user_id"), Match.id.label("match_id")
+    ).union_all(
+        db.session.query(
+            Match.user_high_id.label("user_id"), Match.id.label("match_id")
+        )
+    ).subquery()
+    return db.session.query(
+        participants.c.user_id.label("user_id"),
+        func.count(participants.c.match_id).label("total_count"),
+    ).group_by(participants.c.user_id).subquery()
+
 
 def balanced_discovery_ids(viewer_id):
     # Only the largest equal-sized cohort (oldest complete visible profiles) is
@@ -532,20 +546,35 @@ def discover():
     # let 300 incompatible early IDs hide every compatible profile after them.
     visible_profiles = []
     success_counts = successful_meeting_counts()
+    match_counts = total_match_counts()
     scan_offset = 0
     while len(visible_profiles) < 300:
-        # Least successful meeting count gets first exposure. Ties retain a
-        # stable user-ID order; the existing eligibility and five-slot rules
-        # still apply before a profile can be returned.
+        # Match-volume penalty begins after 20 matches, plus five for every
+        # pair of confirmed meetings. A >=20% mutually-confirmed meeting rate
+        # earns priority and protects the profile from the volume penalty.
+        success_count = func.coalesce(success_counts.c.success_count, 0)
+        total_count = func.coalesce(match_counts.c.total_count, 0)
+        success_ratio = success_count / func.nullif(total_count, 0)
+        protected = (total_count > 0) & (success_count * 5 >= total_count)
+        threshold = 20 + 5 * func.ceil(success_count / 2.0)
+        excess_matches = func.greatest(total_count - threshold, 0)
         batch = Profile.query.outerjoin(
             success_counts, success_counts.c.user_id == Profile.user_id
+        ).outerjoin(
+            match_counts, match_counts.c.user_id == Profile.user_id
         ).filter(
             Profile.user_id != viewer_id,
             Profile.user_id.in_(cohort_ids),
             Profile.is_visible.is_(True),
             ~Profile.user_id.in_(already_seen),
         ).order_by(
-            func.coalesce(success_counts.c.success_count, 0).asc(),
+            # Qualified users (>=20%) are rewarded; among them, higher
+            # success ratios rank first. Others are ordered by excess volume.
+            protected.desc(),
+            func.coalesce(success_ratio, 0).desc(),
+            excess_matches.asc(),
+            success_count.asc(),
+            total_count.asc(),
             Profile.user_id.asc(),
         ).offset(scan_offset).limit(300).all()
         if not batch:
