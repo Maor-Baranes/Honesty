@@ -327,6 +327,8 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
     assert response.status_code == 201
     with client.application.app_context():
         assert Report.query.count() == 1
+        db.session.add(ProfileImpression(viewer_id=reporter_id, profile_id=reported_id))
+        db.session.commit()
     monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
     queue = client.get("/api/admin/reports", headers={"X-Admin-Token": "test-admin-token"})
     assert len(queue.get_json()["reports"]) == 1
@@ -338,6 +340,10 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
     with client.application.app_context():
         hidden = db.session.get(Profile, reported_id)
         assert hidden.is_visible is False
+        assert ProfileImpression.query.filter(
+            (ProfileImpression.viewer_id == reported_id)
+            | (ProfileImpression.profile_id == reported_id)
+        ).count() == 0
 
 
 def test_verification_cannot_be_self_granted_and_requires_admin_review(client, monkeypatch):
