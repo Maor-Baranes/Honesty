@@ -200,10 +200,19 @@ def test_message_requires_a_match_and_expires_after_48_hours(client):
     recorded = client.post(f"/api/matches/{match_id}/outcome", headers=a,
                            json={"outcome": "met"})
     assert recorded.status_code == 201
+    history_after_one_report = client.get("/api/matches/history", headers=a).get_json()["history"][0]
+    assert history_after_one_report["outcome"] == "met"
+    assert history_after_one_report["meeting_status"] == "awaiting"
+
+    partner_report = client.post(f"/api/matches/{match_id}/outcome", headers=b,
+                                 json={"outcome": "met"})
+    assert partner_report.status_code == 201
+    assert client.get("/api/matches/history", headers=a).get_json()["history"][0]["meeting_status"] == "confirmed"
+    assert client.get("/api/matches/history", headers=b).get_json()["history"][0]["meeting_status"] == "confirmed"
+
     duplicate = client.post(f"/api/matches/{match_id}/outcome", headers=a,
                             json={"outcome": "did_not_work"})
     assert duplicate.status_code == 409
-    assert client.get("/api/matches/history", headers=a).get_json()["history"][0]["outcome"] == "met"
 
 
 def set_profile(client, headers, sex, *, mine=None, red=None, preferences=None, verify=False):
