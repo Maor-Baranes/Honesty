@@ -40,8 +40,8 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - Both users' age ranges and must-have traits must accept one another; red-flag conflicts are checked in both directions. The API rechecks this before accepting a like.
 - Selected must-have traits are required. Red-flag conflicts are checked in both directions.
 - Blocked pairs cannot discover or interact with one another; blocking ends an active match.
-- Reports enter a private queue. An administrator actioning a report hides the reported profile and ends its active matches.
-- Verification cannot be self-granted. Approval is restricted to the private reviewer endpoint.
+- Reports enter a private queue. An administrator actioning a report suspends the account, invalidates its sessions, hides its profile, ends its active matches, and removes its swipes so it cannot occupy other users' slots.
+- Verification cannot be self-granted. Approval is restricted to the private reviewer endpoint and requires a reviewer note. Requests currently create a manual queue item only; the app does not collect ID or liveness evidence.
 - Passwords are hashed; deleted-account tokens are rejected; authentication and reports are rate-limited.
 - Match expiry uses server timestamps. Chat clients poll for new messages while the chat is open.
 
@@ -55,4 +55,4 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - **Timed live Speed Dating and AI Swiper/Matchmaker:** these are paid-mode concepts and are intentionally not part of this free-feature pass.
 - **Production readiness:** verify Render secrets, PostgreSQL persistence, backups, logs, abuse response and end-to-end behavior before public launch.
 
-The automated backend suite runs in GitHub Actions. Passing tests do not replace deployment verification or a production security review.
+The full backend suite runs in GitHub Actions, with an additional PostgreSQL concurrency test for the five-slot row-lock guarantee. Passing tests do not replace deployment verification or a production security review.
