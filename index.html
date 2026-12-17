@@ -1715,8 +1715,11 @@
         render();
         toast('Outcome saved.');
       } else if (action === 'delete-account') {
-        if (!confirm('Permanently delete your Honesty account and its data?')) return;
-        await apiRequest('/me', {method:'DELETE'});
+        if (!confirm('Permanently delete your Honesty account and its data? This cannot be undone.')) return;
+        const password = prompt('Enter your current password to confirm account deletion:');
+        if (password === null) return;
+        if (!password) throw new Error('Password is required to delete your account.');
+        await apiRequest('/me', {method:'DELETE',body:JSON.stringify({password})});
         apiLogout();
         toast('Account deleted.');
       } else if (action === 'change-password') {
