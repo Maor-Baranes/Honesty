@@ -1504,6 +1504,7 @@
   }
 
   let apiActiveMatchId = null;
+  const apiViewedIds = new Set();
   let apiDraftUserId = null;
   let apiPrefsUserId = null;
 
@@ -1516,7 +1517,7 @@
   function apiLogout() {
     apiToken = ''; apiProfile = null; apiCandidates = []; apiMatches = []; apiIncomingLikes = [];
     apiMode = false; apiActiveMatchId = null; activeChatId = null; apiDraftUserId = null; apiPrefsUserId = null;
-    apiBlocks = []; apiHistory = []; apiBalance = null;
+    apiBlocks = []; apiHistory = []; apiBalance = null; apiViewedIds.clear();
     localStorage.removeItem(API_TOKEN_KEY);
     state.step = 'phone';
     render();
@@ -1976,7 +1977,10 @@
       </nav>
     `;
     if (apiMode && apiBalance && apiBalance.status === 'balanced') {
-      bodyHtml += `<div class="rule-banner">Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. ${apiBalance.your_profile_in_cohort ? 'Your profile is in the balanced cohort.' : 'Your profile is waiting outside the equal-sized cohort; you can still browse.'}</div>`;
+      const rates = apiBalance.like_pass || {};
+      const femaleRate = rates.female_average == null ? 'collecting data' : rates.female_average + '%';
+      const maleRate = rates.male_average == null ? 'collecting data' : rates.male_average + '%';
+      bodyHtml += `<div class="rule-banner">Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. ${apiBalance.your_profile_in_cohort ? 'Your profile is in the balanced cohort.' : 'Your profile is waiting outside the equal-sized cohort; you can still browse.'}<br>Average like rate per exposed profile: women ${femaleRate} · men ${maleRate}.</div>`;
     } else if (apiMode && apiBalance && apiBalance.status === 'waiting') {
       bodyHtml += '<div class="rule-banner">The discovery pool is waiting for the smaller side to grow. Profiles are not exposed until equal numbers are available.</div>';
     }
@@ -2172,6 +2176,14 @@
     }
 
     app.innerHTML = bodyHtml + renderRulesAndPrefsModal();
+    if (apiMode && currentPerson) {
+      const viewedId = String(currentPerson.id);
+      if (!apiViewedIds.has(viewedId)) {
+        apiViewedIds.add(viewedId);
+        apiRequest('/discover/' + Number(viewedId) + '/view', {method:'POST', body:'{}'})
+          .catch(() => apiViewedIds.delete(viewedId));
+      }
+    }
     attachCardSwipeHandlers();
   }
 
