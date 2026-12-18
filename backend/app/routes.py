@@ -338,7 +338,7 @@ def interest_load(user_id):
     return active_matches + pending
 
 
-def serialize_profile(profile):
+def serialize_profile(profile, *, include_private=False):
     if profile is None:
         return None
     details = dict(profile.details or {})
@@ -350,7 +350,7 @@ def serialize_profile(profile):
     # Verification is server-controlled; profile JSON can never grant the badge.
     details["verifyConfirmed"] = verification_status == "approved"
     details["verificationStatus"] = verification_status
-    return {
+    result = {
         "id": profile.user_id,
         "name": profile.name,
         "age": profile.age,
@@ -358,11 +358,15 @@ def serialize_profile(profile):
         "city": profile.city,
         "country": profile.country,
         "photo_urls": profile.photo_urls or [],
-        "preferences": profile.preferences or {},
         "details": details,
         "is_visible": profile.is_visible,
         "verification_status": verification_status,
     }
+    # Search preferences reveal private dealbreakers, age range, distance and
+    # discovery mode. Expose them only on the authenticated owner's profile.
+    if include_private:
+        result["preferences"] = profile.preferences or {}
+    return result
 
 
 def serialize_match(match, viewer_id):
@@ -737,7 +741,7 @@ def get_me():
     if not user:
         return jsonify({"error": "Account not found."}), 404
     return jsonify({"user_id": user.id, "email": user.email,
-                    "profile": serialize_profile(user.profile),
+                    "profile": serialize_profile(user.profile, include_private=True),
                     "incoming_interests": interest_load(user.id),
                     "interest_limit": MAX_INTERESTS})
 
@@ -870,7 +874,7 @@ def update_profile():
         profile.is_visible = False
     db.session.add(profile)
     db.session.commit()
-    return jsonify({"profile": serialize_profile(profile)})
+    return jsonify({"profile": serialize_profile(profile, include_private=True)})
 
 
 @api.get("/discover")
