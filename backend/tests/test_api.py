@@ -1368,13 +1368,13 @@ def test_profile_photos_accept_raster_data_and_reject_svg_or_mismatched_payloads
     assert len(saved_photo) < len(f"data:image/jpeg;base64,{valid_jpeg}") + 200
 
     # Uploads are re-encoded, not stored verbatim: orientation and pixels are
-    # retained while source EXIF metadata (including GPS) is discarded.
+    # retained while source EXIF metadata (including camera details) is discarded.
     from app.routes import normalize_profile_photo
     from PIL import Image as TestImage
     exif_image = TestImage.new("RGB", (2400, 1200), "navy")
     exif = TestImage.Exif()
     exif[0x010E] = "Private camera metadata"
-    exif[0x8825] = b"GPS metadata"
+    exif[0x0112] = 6
     exif_buffer = BytesIO()
     exif_image.save(exif_buffer, format="JPEG", exif=exif)
     exif_data = base64.b64encode(exif_buffer.getvalue()).decode("ascii")
@@ -1384,6 +1384,7 @@ def test_profile_photos_accept_raster_data_and_reject_svg_or_mismatched_payloads
     with TestImage.open(BytesIO(normalized_bytes)) as cleaned:
         assert cleaned.format == "JPEG"
         assert max(cleaned.size) <= 1600
+        assert cleaned.size == (1200, 1600)
         assert not cleaned.getexif()
 
 
