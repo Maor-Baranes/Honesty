@@ -61,6 +61,8 @@ for (const path of [
   'android/app/src/main/assets/public/index.html',
   'android/app/src/main/assets/public/sw.js',
   'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
+  'android/app/src/main/assets/public/privacy.html',
+  'android/app/src/main/assets/public/terms.html',
 ]) {
   if (!(await exists(path))) fail('Missing generated app resource: ' + path);
 }
