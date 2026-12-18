@@ -1014,25 +1014,18 @@ def interact():
         ):
             db.session.rollback()
             return jsonify({"error": "This profile does not meet discovery eligibility or both users' preferences."}), 409
-        if interest_load(target_id) >= MAX_INTERESTS:
+        # A full recipient cannot accept another like, but a pass should
+        # still be allowed for a card the user was already shown before the
+        # recipient filled their final slot.
+        if action == "like" and interest_load(target_id) >= MAX_INTERESTS:
             db.session.rollback()
-            message = (
-                "This person has reached the limit of 5 incoming interests."
-                if action == "like" else "This profile is no longer available."
-            )
-            return jsonify({"error": message}), 409
+            return jsonify({"error": "This person has reached the limit of 5 incoming interests."}), 409
         existing = Swipe.query.filter_by(from_user_id=actor_id, to_user_id=target_id).first()
         if existing:
             return jsonify({"error": "You've already made a decision on this profile."}), 409
         reciprocal = Swipe.query.filter_by(
             from_user_id=target_id, to_user_id=actor_id, action="like"
         ).first()
-        # The target must have room for the incoming interest. The sender's
-        # existing incoming-like slot (if any) is converted into the match slot.
-        if action == "like" and interest_load(target_id) >= MAX_INTERESTS:
-            db.session.rollback()
-            return jsonify({"error": "This person has reached the limit of 5 incoming interests."}), 409
-
         # A recorded swipe is also an exposure, even if the client reached
         # this endpoint without first reporting the displayed card.
         record_profile_impression(actor_id, target_id)
