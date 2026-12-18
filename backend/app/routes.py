@@ -835,12 +835,41 @@ def update_profile():
         if details.get("sex") not in (None, "", "f", "m"):
             return jsonify({"error": "Sex must be Female or Male."}), 400
         details = dict(details)
+        # Only profile fields consumed by the public profile renderer may be
+        # persisted. In particular, never accept client-controlled identity,
+        # verification, or search-preference fields inside this JSON object.
+        allowed_detail_fields = {
+            "sex", "verifyMethod", "about", "curJob", "dreamJob", "passion",
+            "religion", "diet", "reason", "when", "firstConv", "genConv",
+            "talkT", "knowT", "green", "red", "mine", "flaws",
+        }
+        details = {key: value for key, value in details.items()
+                   if key in allowed_detail_fields}
         details.pop("verifyConfirmed", None)
         details.pop("verificationStatus", None)
         details.pop("_moderation_suspended", None)
         # Once activated, sex is immutable even if a client omits the field.
         if existing_sex:
             details["sex"] = existing_sex
+        if "verifyMethod" in details and details["verifyMethod"] not in (
+            "Live Selfie Liveness Check",
+            "Government ID / Passport Verification",
+            "Skip for now (Unverified badge)",
+        ):
+            return jsonify({"error": "Choose a supported verification method."}), 400
+        for field, limit in (
+            ("about", 1000), ("curJob", 120), ("dreamJob", 120),
+            ("passion", 160), ("religion", 80), ("diet", 80),
+            ("reason", 80), ("when", 100),
+        ):
+            if field in details and (
+                not isinstance(details[field], str) or len(details[field]) > limit
+            ):
+                return jsonify({"error": f"{field} must be short text."}), 400
+        if "about" in details and not is_allowed_profile_bio(details["about"]):
+            return jsonify({
+                "error": "Profile bios cannot contain social-media handles, links, or hateful content."
+            }), 400
         for field in ("firstConv", "genConv"):
             matrix = details.get(field) or {}
             allowed_topics = {"sexual", "sarcasm", "serious"}
@@ -855,7 +884,7 @@ def update_profile():
                 key: matrix.get(key, "Prefer")
                 for key in ("sexual", "sarcasm", "serious")
             }
-        for field in ("mine", "flaws", "red", "green"):
+        for field in ("mine", "flaws", "red", "green", "talkT", "knowT"):
             values = details.get(field, [])
             if not isinstance(values, list) or len(values) > 40 or any(
                 not isinstance(item, str) or len(item) > 80 for item in values
