@@ -1815,3 +1815,56 @@ def test_message_rate_limit_is_per_account_across_rotating_ips():
     with app.app_context():
         db.session.remove()
         db.drop_all()
+
+
+def test_report_rate_limit_is_per_account_across_rotating_ips():
+    app = create_app({
+        "TESTING": True,
+        "RATELIMIT_ENABLED": True,
+        "RATELIMIT_STORAGE_URI": "memory://",
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "EMAIL_VERIFICATION_REQUIRED": False,
+    })
+    with app.app_context():
+        db.create_all()
+    client = app.test_client()
+    reporter_id, reporter = create_user(client, "report-limit@example.com")
+    set_profile(client, reporter, "m")
+
+    for index in range(5):
+        target_id, target = create_user(client, f"report-target-{index}@example.com")
+        set_profile(client, target, "f")
+        client.post("/api/interactions", headers=reporter,
+                    json={"target_id": target_id, "action": "like"})
+        mutual = client.post("/api/interactions", headers=target,
+                             json={"target_id": reporter_id, "action": "like"})
+        assert mutual.status_code == 201
+        response = client.post(
+            "/api/reports",
+            headers=reporter,
+            json={"reported_user_id": target_id, "match_id": mutual.get_json()["match"]["id"],
+                  "reason": "Harassment", "description": "Test report."},
+            environ_base={"REMOTE_ADDR": f"192.0.2.{index + 1}"},
+        )
+        assert response.status_code == 201
+
+    target_id, target = create_user(client, "report-target-over-limit@example.com")
+    set_profile(client, target, "f")
+    client.post("/api/interactions", headers=reporter,
+                json={"target_id": target_id, "action": "like"})
+    mutual = client.post("/api/interactions", headers=target,
+                         json={"target_id": reporter_id, "action": "like"})
+    assert mutual.status_code == 201
+    blocked = client.post(
+        "/api/reports",
+        headers=reporter,
+        json={"reported_user_id": target_id, "match_id": mutual.get_json()["match"]["id"],
+              "reason": "Harassment", "description": "Sixth report."},
+        environ_base={"REMOTE_ADDR": "198.51.100.99"},
+    )
+    assert blocked.status_code == 429
+    with app.app_context():
+        db.session.remove()
+        db.drop_all()

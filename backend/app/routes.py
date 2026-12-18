@@ -1435,6 +1435,7 @@ def list_blocks():
 @api.post("/reports")
 @jwt_required()
 @limiter.limit("5 per day")
+@limiter.limit("5 per day", key_func=__import__("app").get_authenticated_rate_limit_key)
 def create_report():
     user_id = int(get_jwt_identity())
     data = request.get_json(silent=True) or {}
@@ -1468,6 +1469,7 @@ def create_report():
 @api.post("/verification/request")
 @jwt_required()
 @limiter.limit("3 per day")
+@limiter.limit("3 per day", key_func=__import__("app").get_authenticated_rate_limit_key)
 def request_verification():
     user_id = int(get_jwt_identity())
     # Serialize duplicate submissions for the same account.
