@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import random
+import re
 import secrets
 from datetime import timedelta
 from urllib.error import HTTPError, URLError
@@ -24,6 +25,20 @@ from .models import User, Profile, Swipe, ProfileImpression, ProfileImpressionBa
 api = Blueprint("api", __name__)
 MAX_INTERESTS = 5
 MATCH_TTL = timedelta(hours=48)
+
+
+def is_allowed_profile_bio(value):
+    """Enforce the no-social-links and no-hate rules on the server, not just the UI."""
+    text = str(value or "")
+    if re.search(
+        r"(instagram|insta\\b|ig:|tiktok|snapchat|snap:|twitter|x\\.com|onlyfans|telegram|t\\.me|whatsapp|wa\\.me|facebook|youtube|@[a-z0-9_.]{2,}|https?://|www\\.)",
+        text, re.IGNORECASE,
+    ):
+        return False
+    if re.search(r"\\b(hate|kill all|subhuman|vermin|racial slur|death to)\\b",
+                 text, re.IGNORECASE):
+        return False
+    return True
 
 
 def is_safe_profile_photo(value):
@@ -763,7 +778,12 @@ def update_profile():
         profile.age = age
     for field, limit in (("bio", 1000), ("city", 100), ("country", 100)):
         if field in data:
-            setattr(profile, field, str(data[field]).strip()[:limit])
+            value = str(data[field]).strip()[:limit]
+            if field == "bio" and not is_allowed_profile_bio(value):
+                return jsonify({
+                    "error": "Profile bios cannot contain social-media handles, links, or hateful content."
+                }), 400
+            setattr(profile, field, value)
     if "photo_urls" in data:
         photos = data["photo_urls"]
         if not isinstance(photos, list) or len(photos) > 2 or any(
