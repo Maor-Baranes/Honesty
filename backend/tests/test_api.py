@@ -1109,6 +1109,40 @@ def test_api_traffic_expires_stale_matches_globally(client):
 
 
 
+def test_required_email_verification_fails_closed_for_missing_or_unverified_state(client):
+    user_id, _ = create_user(client, "missing-email-state@example.com")
+    client.application.config["EMAIL_VERIFICATION_REQUIRED"] = True
+
+    # A missing status row must not be interpreted as verified.
+    login = client.post("/api/auth/login", json={
+        "email": "missing-email-state@example.com",
+        "password": "correct-horse-battery",
+    })
+    assert login.status_code == 403
+    assert login.get_json()["verification_required"] is True
+
+    # Nor should password recovery issue a credential to an unverified account.
+    forgot = client.post("/api/auth/password/forgot", json={
+        "email": "missing-email-state@example.com",
+    })
+    assert forgot.status_code == 200
+    with client.application.app_context():
+        assert EmailActionToken.query.filter_by(user_id=user_id, purpose="reset").count() == 0
+        db.session.add(EmailVerification(user_id=user_id, verified_at=None))
+        db.session.commit()
+
+    still_unverified = client.post("/api/auth/login", json={
+        "email": "missing-email-state@example.com",
+        "password": "correct-horse-battery",
+    })
+    assert still_unverified.status_code == 403
+    client.post("/api/auth/password/forgot", json={
+        "email": "missing-email-state@example.com",
+    })
+    with client.application.app_context():
+        assert EmailActionToken.query.filter_by(user_id=user_id, purpose="reset").count() == 0
+
+
 def test_brevo_email_verification_and_password_reset(client, monkeypatch):
     sent = []
 
