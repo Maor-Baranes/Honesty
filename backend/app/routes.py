@@ -1047,6 +1047,23 @@ def interact():
                 match = Match(user_low_id=low, user_high_id=high)
                 db.session.add(match)
                 db.session.flush()
+            elif match.ended_at is not None and match.ended_reason == "blocked":
+                # Swipe history is deleted on block so people can reconnect
+                # after an unblock. Reuse the unique pair row, but never revive
+                # the previous conversation or its meeting outcomes.
+                Report.query.filter_by(match_id=match.id).update(
+                    {Report.match_id: None}, synchronize_session=False
+                )
+                Message.query.filter_by(match_id=match.id).delete(
+                    synchronize_session=False
+                )
+                MatchOutcome.query.filter_by(match_id=match.id).delete(
+                    synchronize_session=False
+                )
+                match.created_at = utcnow()
+                match.last_message_at = match.created_at
+                match.ended_at = None
+                match.ended_reason = None
             match_data = {"id": match.id}
         db.session.commit()
         return jsonify({"action": action, "match": match_data,
