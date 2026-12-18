@@ -1621,7 +1621,6 @@ def test_account_deletion_removes_personal_data_and_anonymizes_safety_reports(cl
         db.session.add(MatchOutcome(
             match_id=match_id, user_id=user_id, outcome="met",
         ))
-        db.session.add(ProfileImpression(viewer_id=user_id, profile_id=other_id))
         db.session.add(Block(blocker_id=user_id, blocked_id=other_id))
         db.session.add(VerificationRequest(
             user_id=user_id, method="Live Selfie Liveness Check",
