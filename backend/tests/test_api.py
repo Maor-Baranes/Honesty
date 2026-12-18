@@ -1,3 +1,4 @@
+import base64
 import os
 from concurrent.futures import ThreadPoolExecutor
 
@@ -845,6 +846,28 @@ def test_profile_trait_fields_reject_invalid_shapes(client):
         "details": {"sex": "m", "mine": "not-a-list"},
     })
     assert invalid.status_code == 400
+
+
+def test_profile_photos_accept_raster_data_and_reject_svg_or_mismatched_payloads(client):
+    _, headers = create_user(client, "profile-photo-validation@example.com")
+    set_profile(client, headers, "f")
+
+    svg = base64.b64encode(b'<svg xmlns="http://www.w3.org/2000/svg"/>').decode("ascii")
+    rejected_svg = client.put("/api/me/profile", headers=headers, json={
+        "photo_urls": [f"data:image/svg+xml;base64,{svg}"],
+    })
+    assert rejected_svg.status_code == 400
+
+    disguised_svg = client.put("/api/me/profile", headers=headers, json={
+        "photo_urls": [f"data:image/jpeg;base64,{svg}"],
+    })
+    assert disguised_svg.status_code == 400
+
+    valid_jpeg = base64.b64encode(b"\\xff\\xd8\\xff\\xe0test-image").decode("ascii")
+    accepted = client.put("/api/me/profile", headers=headers, json={
+        "photo_urls": [f"data:image/jpeg;base64,{valid_jpeg}"],
+    })
+    assert accepted.status_code == 200
 
 
 
