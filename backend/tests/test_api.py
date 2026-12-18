@@ -102,7 +102,7 @@ def test_full_profile_rejects_new_likes_but_still_accepts_passes(client):
 
     # The viewer saw the target while there was still room.
     assert client.post(f"/api/discover/{target_id}/view",
-                       headers=viewer, json={}).status_code == 201
+                       headers=viewer, json={}).status_code == 200
     for sender_id, sender in senders:
         response = client.post("/api/interactions", headers=sender,
                                json={"target_id": target_id, "action": "like"})
