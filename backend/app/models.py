@@ -160,3 +160,28 @@ class VerificationRequest(db.Model):
     reviewer_note = db.Column(db.String(500), nullable=False, default="")
     submitted_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     reviewed_at = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+class EmailVerification(db.Model):
+    __tablename__ = "email_verifications"
+
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                        primary_key=True)
+    verified_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class EmailActionToken(db.Model):
+    __tablename__ = "email_action_tokens"
+    __table_args__ = (
+        db.Index("ix_email_action_user_purpose", "user_id", "purpose"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    purpose = db.Column(db.String(24), nullable=False)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    consumed_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
