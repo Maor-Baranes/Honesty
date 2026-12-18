@@ -731,6 +731,7 @@ def register():
 
 @api.post("/auth/login")
 @limiter.limit("12 per hour")
+@limiter.limit("8 per hour", key_func=__import__("app").get_email_rate_limit_key)
 def login():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
@@ -783,6 +784,7 @@ def verify_email():
 
 @api.post("/auth/email/resend")
 @limiter.limit("3 per hour")
+@limiter.limit("2 per hour", key_func=__import__("app").get_email_rate_limit_key)
 def resend_verification_email():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
@@ -819,6 +821,7 @@ def resend_verification_email():
 
 @api.post("/auth/password/forgot")
 @limiter.limit("3 per hour")
+@limiter.limit("2 per hour", key_func=__import__("app").get_email_rate_limit_key)
 def forgot_password():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
