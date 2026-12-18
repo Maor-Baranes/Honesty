@@ -94,6 +94,8 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Install app tools
         run: npm install
+      - name: Generate web app icons
+        run: npm run generate:icons
       - name: Prepare web app
         run: npm run prepare:web
       - name: Generate Android project

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 
 function crc32(buffer) {
@@ -49,6 +49,14 @@ function makeIcon(size) {
   ]);
 }
 
+let androidProjectAvailable = false;
+try {
+  await access('android/app/src/main/res');
+  androidProjectAvailable = true;
+} catch {
+  // The Pages job and first Android setup pass only need web icons.
+}
+if (androidProjectAvailable) {
 const densities = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
 for (const [density, size] of Object.entries(densities)) {
   const dir = `android/app/src/main/res/mipmap-${density}`;
@@ -64,6 +72,8 @@ await writeFile('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', ad
 await writeFile('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml', adaptive);
 await writeFile('android/app/src/main/res/values/ic_launcher_background.xml', `<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">#F06400</color></resources>\n`);
 await writeFile('android/app/src/main/res/drawable/ic_launcher_foreground.xml', `<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n    <path android:fillColor="#FFFFFFFF" android:pathData="M34,27h12v22h16V27h12v54H62V61H46v20H34z" />\n</vector>\n`);
+}
+
 await mkdir('assets', { recursive: true });
 await writeFile('assets/icon-192.png', makeIcon(192));
 await writeFile('assets/icon-512.png', makeIcon(512));
