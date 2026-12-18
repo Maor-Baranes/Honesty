@@ -863,7 +863,7 @@ def test_profile_photos_accept_raster_data_and_reject_svg_or_mismatched_payloads
     })
     assert disguised_svg.status_code == 400
 
-    valid_jpeg = base64.b64encode(b"\\xff\\xd8\\xff\\xe0test-image").decode("ascii")
+    valid_jpeg = base64.b64encode(b"\xff\xd8\xff\xe0test-image").decode("ascii")
     accepted = client.put("/api/me/profile", headers=headers, json={
         "photo_urls": [f"data:image/jpeg;base64,{valid_jpeg}"],
     })
@@ -1011,3 +1011,19 @@ def test_password_change_invalidates_pending_reset_links(client, monkeypatch):
         "email": "invalidate-reset@example.com",
         "password": "a-new-secure-password",
     }).status_code == 200
+
+
+
+def test_admin_endpoints_fail_closed_without_valid_admin_token(client, monkeypatch):
+    monkeypatch.delenv("ADMIN_REVIEW_TOKEN", raising=False)
+    for path in ("/api/admin/reports", "/api/admin/verifications"):
+        assert client.get(path).status_code == 404
+
+    monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "correct-secret")
+    wrong = {"X-Admin-Token": "incorrect-secret"}
+    assert client.get("/api/admin/reports", headers=wrong).status_code == 404
+    assert client.get("/api/admin/verifications", headers=wrong).status_code == 404
+    assert client.post("/api/admin/reports/1", headers=wrong,
+                       json={"status": "reviewed"}).status_code == 404
+    assert client.post("/api/admin/verifications/1", headers=wrong,
+                       json={"status": "rejected"}).status_code == 404
