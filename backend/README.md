@@ -14,7 +14,9 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 
 ## API
 
-- `POST /api/auth/register`, `POST /api/auth/login` — registration and login (rate-limited).
+- `POST /api/auth/register`, `POST /api/auth/login` — registration and login (rate-limited; new production accounts must verify email first).
+- `POST /api/auth/email/verify`, `POST /api/auth/email/resend` — one-time email verification links.
+- `POST /api/auth/password/forgot`, `POST /api/auth/password/reset` — generic forgot-password response and one-time reset links.
 - `PUT /api/me/password` — change password after confirming the current password.
 - `GET /api/me`, `PUT /api/me/profile` — account and profile.
 - `DELETE /api/me` — permanently delete the account and associated app data; requires the current password.
@@ -52,7 +54,7 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 ## Still requires external infrastructure or a product decision
 
 - **Identity verification:** the current queue stores the requested method and status, not identity documents or liveness evidence. Use a secure verification provider or a deliberately designed evidence-handling process before treating the badge as proof.
-- **Email verification and password reset:** require a trusted email-delivery flow.
+- **Email delivery:** Brevo API integration is implemented. Set `EMAIL_API` and `BREVO_SENDER` in Render; optionally set `BREVO_SENDER_NAME` and `FRONTEND_URL`. Existing accounts without an email-verification record remain usable; newly registered production accounts must verify before login. Verify sender approval and end-to-end delivery before public testing.
 - **Push notifications:** require push-provider integration and device subscriptions.
 - **Photo storage:** profiles currently store submitted photo data/URLs; a dedicated private upload/storage service is still needed.
 - **Sex-level like/pass ratio balancing:** the two average decision rates are measured and exposed in discovery. Any additional intervention based on the gap between those averages remains a separate product decision; no individual is penalized for their own like/pass ratio.
