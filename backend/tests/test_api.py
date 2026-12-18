@@ -41,6 +41,22 @@ def test_health(client):
     assert response.get_json()["status"] == "ok"
 
 
+def test_root_health_probe_checks_database(client, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    healthy = client.get("/")
+    assert healthy.status_code == 200
+    assert healthy.get_json()["database"] == "ok"
+
+    def database_unavailable(*args, **kwargs):
+        raise SQLAlchemyError("database unavailable")
+
+    monkeypatch.setattr(db.session, "execute", database_unavailable)
+    unavailable = client.get("/")
+    assert unavailable.status_code == 503
+    assert unavailable.get_json()["database"] == "unavailable"
+
+
 def test_mutual_like_counts_as_one_interest(client):
     a_id, a = create_user(client, "a@example.com")
     b_id, b = create_user(client, "b@example.com")
