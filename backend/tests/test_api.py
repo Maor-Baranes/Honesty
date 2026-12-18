@@ -272,6 +272,10 @@ def test_message_requires_a_match_and_expires_after_48_hours(client):
     history = client.get("/api/matches/history", headers=a).get_json()["history"]
     assert len(history) == 1
     assert history[0]["id"] == match_id
+    outsider_outcome = client.post(f"/api/matches/{match_id}/outcome", headers=outsider,
+                                    json={"outcome": "met"})
+    assert outsider_outcome.status_code == 404
+
     recorded = client.post(f"/api/matches/{match_id}/outcome", headers=a,
                            json={"outcome": "met"})
     assert recorded.status_code == 201
@@ -743,6 +747,12 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
                          json={"target_id": reporter_id, "action": "like"})
     assert mutual.status_code == 201
     match_id = mutual.get_json()["match"]["id"]
+    unlinked = client.post("/api/reports", headers=reporter, json={
+        "reported_user_id": reported_id,
+        "reason": "Harassment", "description": "No associated conversation.",
+    })
+    assert unlinked.status_code == 400
+
     response = client.post("/api/reports", headers=reporter, json={
         "reported_user_id": reported_id, "match_id": match_id,
         "reason": "Harassment", "description": "Repeated unwanted messages.",
