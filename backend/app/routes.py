@@ -1159,9 +1159,11 @@ def block_user(target_id):
             db.session.add(Block(blocker_id=user_id, blocked_id=target_id))
         low, high = sorted((user_id, target_id))
         match = Match.query.filter_by(
-            user_low_id=low, user_high_id=high, ended_at=None
+            user_low_id=low, user_high_id=high
         ).first()
         if match:
+            # Even a previously expired conversation must become a blocked
+            # lifecycle record so an eventual unblock can start a clean match.
             match.ended_at = utcnow()
             match.ended_reason = "blocked"
         # Remove both directions of swipe history. Otherwise an old pending
