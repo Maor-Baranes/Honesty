@@ -66,6 +66,9 @@ def normalize_profile_photo(value):
             else:
                 clean = image.convert("RGB")
             clean.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+            # Pillow conversions can carry the source info dictionary forward.
+            # Clear it explicitly before encoding to prevent metadata reattachment.
+            clean.info.clear()
             output = BytesIO()
             quality = 88
             while True:
