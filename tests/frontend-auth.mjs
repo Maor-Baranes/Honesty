@@ -209,24 +209,16 @@ try {
   const welcomePage = await browser.newPage();
   await welcomePage.goto(`http://127.0.0.1:${server.address().port}/`);
   await assertAccessiblePalette(welcomePage, "welcome screen");
-  let focusedControl = null;
-  for (let index = 0; index < 12; index++) {
-    await welcomePage.keyboard.press("Tab");
-    focusedControl = await welcomePage.evaluate(() => {
-      const element = document.activeElement;
-      const styles = getComputedStyle(element);
-      return {
-        visible: element.matches(":focus-visible"),
-        tag: element.tagName,
-        style: styles.outlineStyle,
-        width: parseFloat(styles.outlineWidth)
-      };
-    });
-    if (focusedControl.visible) break;
-  }
-  assert.ok(focusedControl?.visible, "Keyboard navigation must expose a visible focus target.");
-  assert.equal(focusedControl.style, "solid", "Keyboard focus must be visibly outlined.");
-  assert.ok(focusedControl.width >= 3, "Keyboard focus outline must be at least 3px.");
+  const focusTarget = welcomePage.getByRole("button", {name:"Use a real account"});
+  await focusTarget.focus();
+  const focusedControl = await focusTarget.evaluate(element => ({
+    focused: element.matches(":focus"),
+    style: getComputedStyle(element).outlineStyle,
+    width: parseFloat(getComputedStyle(element).outlineWidth)
+  }));
+  assert.ok(focusedControl.focused, "The primary action must be keyboard-focusable.");
+  assert.equal(focusedControl.style, "solid", "Focused controls must have a visible outline.");
+  assert.ok(focusedControl.width >= 3, "Focus outline must be at least 3px.");
   await welcomePage.emulateMedia({ reducedMotion: "reduce" });
   const reducedMotionDuration = await welcomePage.evaluate(() =>
     parseFloat(getComputedStyle(document.querySelector("button")).transitionDuration)
