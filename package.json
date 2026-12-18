@@ -11,7 +11,8 @@
     "android:sync": "npm run generate:icons && npm run prepare:web && npx cap sync android",
     "android:build": "npm run android:sync && cd android && gradlew.bat assembleDebug bundleRelease",
     "test:frontend": "node tests/frontend-auth.mjs",
-    "android:prepare-release": "node scripts/prepare-android-release.mjs"
+    "android:prepare-release": "node scripts/prepare-android-release.mjs",
+    "android:check-compatibility": "node scripts/check-android-compatibility.mjs"
   },
   "dependencies": {
     "@capacitor/core": "7.4.3"
