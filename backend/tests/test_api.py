@@ -35,6 +35,23 @@ def create_user(client, email):
     return data["user_id"], {"Authorization": f"Bearer {data['access_token']}"}
 
 
+def test_rate_limit_key_uses_render_forwarded_client_ip(client):
+    from app import get_client_ip
+
+    with client.application.test_request_context(
+        "/api/health",
+        headers={"X-Forwarded-For": "198.51.100.23, 104.16.0.1"},
+    ):
+        assert get_client_ip() == "198.51.100.23"
+
+    with client.application.test_request_context(
+        "/api/health",
+        headers={"X-Forwarded-For": "not-an-ip"},
+        environ_base={"REMOTE_ADDR": "192.0.2.45"},
+    ):
+        assert get_client_ip() == "192.0.2.45"
+
+
 def test_health(client):
     response = client.get("/api/health")
     assert response.status_code == 200
