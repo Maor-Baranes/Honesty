@@ -412,18 +412,7 @@ def send_transactional_email(recipient, subject, html_content, text_content):
 def issue_email_action_token(user, purpose):
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-    EmailActionToken.query.filter_by(user_id=user.id, purpose=purpose).delete(
-        synchronize_session=False
-    )
     lifetime = timedelta(hours=24) if purpose == "verify" else timedelta(hours=1)
-    action = EmailActionToken(
-        user_id=user.id,
-        purpose=purpose,
-        token_hash=token_hash,
-        expires_at=utcnow() + lifetime,
-    )
-    db.session.add(action)
-    db.session.commit()
 
     frontend = os.getenv(
         "FRONTEND_URL", "https://maor-baranes.github.io/Honesty/"
@@ -451,10 +440,22 @@ def issue_email_action_token(user, purpose):
         f"<p style='font-size:12px;color:#777'>If the button does not work, copy this link:<br>{safe_link}</p>"
         f"</div>"
     )
+    # Send first. Only replace the previous token after Brevo accepts the
+    # message, so a provider failure cannot invalidate an already-sent link.
     send_transactional_email(
         user.email, subject, body,
         f"{heading}\n{message}\n{link}\nIf you did not request this, ignore this email.",
     )
+    EmailActionToken.query.filter_by(user_id=user.id, purpose=purpose).delete(
+        synchronize_session=False
+    )
+    db.session.add(EmailActionToken(
+        user_id=user.id,
+        purpose=purpose,
+        token_hash=token_hash,
+        expires_at=utcnow() + lifetime,
+    ))
+    db.session.commit()
 
 
 def email_verification_required():
@@ -568,7 +569,9 @@ def resend_verification_email():
         try:
             issue_email_action_token(user, "verify")
         except RuntimeError:
+            db.session.rollback()
             current_app.logger.exception("Verification resend failed for user %s", user.id)
+            return jsonify({"error": "The verification email could not be sent. Please try again shortly."}), 503
     return jsonify({"message": "If the account needs verification, an email will be sent shortly."})
 
 
