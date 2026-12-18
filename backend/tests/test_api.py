@@ -381,6 +381,52 @@ def test_search_preferences_are_private_across_all_public_profile_surfaces(clien
     assert any(item["other"]["id"] == partner_id for item in history)
     assert all("preferences" not in item["other"] for item in history)
 
+
+def test_profile_details_cannot_spoof_badges_or_inject_private_fields(client):
+    viewer_id, viewer = create_user(client, "detail-viewer@example.com")
+    candidate_id, candidate = create_user(client, "detail-candidate@example.com")
+    _, extra_male = create_user(client, "detail-extra-male@example.com")
+    _, extra_female = create_user(client, "detail-extra-female@example.com")
+    set_profile(client, viewer, "f")
+    set_profile(client, candidate, "m")
+    set_profile(client, extra_male, "m")
+    set_profile(client, extra_female, "f")
+
+    malicious = client.put("/api/me/profile", headers=candidate, json={
+        "details": {
+            "sex": "m",
+            "verified": True,
+            "verifyConfirmed": True,
+            "verificationStatus": "approved",
+            "preferences": {"minAge": 18, "maxAge": 99, "mustHave": []},
+            "name": "Forged identity",
+            "age": 99,
+            "_moderation_suspended": True,
+            "talkT": ["Music"],
+        }
+    })
+    assert malicious.status_code == 200
+    owner_profile = client.get("/api/me", headers=candidate).get_json()["profile"]
+    assert owner_profile["name"] == "Test member"
+    assert owner_profile["age"] == 27
+    assert owner_profile["verification_status"] == "unverified"
+    assert owner_profile["details"]["verifyConfirmed"] is False
+    assert not {"verified", "preferences", "name", "age", "_moderation_suspended"} & set(owner_profile["details"])
+
+    public_profiles = client.get("/api/discover", headers=viewer).get_json()["profiles"]
+    public_candidate = next(item for item in public_profiles if item["id"] == candidate_id)
+    assert public_candidate["name"] == "Test member"
+    assert public_candidate["age"] == 27
+    assert public_candidate["verification_status"] == "unverified"
+    assert public_candidate["details"]["verifyConfirmed"] is False
+    assert "preferences" not in public_candidate
+    assert "verified" not in public_candidate["details"]
+
+    malformed = client.put("/api/me/profile", headers=candidate, json={
+        "details": {"talkT": "not-an-array"},
+    })
+    assert malformed.status_code == 400
+
 def test_profile_visibility_state_round_trips_through_api(client):
     _, headers = create_user(client, "visibility-roundtrip@example.com")
     set_profile(client, headers, "f")
