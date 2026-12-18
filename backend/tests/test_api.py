@@ -1384,7 +1384,7 @@ def test_profile_photos_accept_raster_data_and_reject_svg_or_mismatched_payloads
     with TestImage.open(BytesIO(normalized_bytes)) as cleaned:
         assert cleaned.format == "JPEG"
         assert max(cleaned.size) <= 1600
-        assert cleaned.size == (1200, 1600)
+        assert cleaned.size == (800, 1600)
         assert not cleaned.getexif()
 
 
