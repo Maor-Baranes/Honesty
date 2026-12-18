@@ -563,10 +563,20 @@ def verify_email():
 def resend_verification_email():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
-    user = User.query.filter_by(email=email).first() if email else None
+    user = None
+    if email:
+        user = db.session.execute(
+            select(User).where(User.email == email).with_for_update()
+        ).scalars().first()
     status = db.session.get(EmailVerification, user.id) if user else None
-    if user and status and not status.verified_at:
+    if user and (status is None or status.verified_at is None):
         try:
+            # Accounts created before email verification was introduced have
+            # no status row. Create one now so resend can issue their first link.
+            if status is None:
+                status = EmailVerification(user_id=user.id, verified_at=None)
+                db.session.add(status)
+                db.session.flush()
             issue_email_action_token(user, "verify")
         except RuntimeError:
             db.session.rollback()
