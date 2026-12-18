@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import html
 import hmac
@@ -23,6 +24,30 @@ from .models import User, Profile, Swipe, ProfileImpression, ProfileImpressionBa
 api = Blueprint("api", __name__)
 MAX_INTERESTS = 5
 MATCH_TTL = timedelta(hours=48)
+
+
+def is_safe_profile_photo(value):
+    """Accept only bounded base64 raster images; SVG and arbitrary data URLs are unsafe."""
+    if not isinstance(value, str) or len(value) > 1_500_000:
+        return False
+    header, separator, encoded = value.partition(",")
+    if not separator or header not in {
+        "data:image/jpeg;base64",
+        "data:image/png;base64",
+        "data:image/webp;base64",
+    }:
+        return False
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (ValueError, base64.binascii.Error):
+        return False
+    if not raw:
+        return False
+    if header == "data:image/jpeg;base64":
+        return raw.startswith(b"\\xff\\xd8\\xff")
+    if header == "data:image/png;base64":
+        return raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+    return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
 
 
 @api.before_request
@@ -741,9 +766,9 @@ def update_profile():
     if "photo_urls" in data:
         photos = data["photo_urls"]
         if not isinstance(photos, list) or len(photos) > 2 or any(
-            not isinstance(url, str) or len(url) > 1500000 for url in photos
+            not is_safe_profile_photo(url) for url in photos
         ):
-            return jsonify({"error": "Use up to two valid profile photo files."}), 400
+            return jsonify({"error": "Use up to two valid JPEG, PNG, or WebP profile photos."}), 400
         profile.photo_urls = photos
     if "preferences" in data:
         preferences = data["preferences"]
