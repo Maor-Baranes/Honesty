@@ -40,6 +40,7 @@ def create_app(test_config=None):
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True} if database_url.startswith("postgresql+") else {},
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         MAX_CONTENT_LENGTH=8 * 1024 * 1024,
+        EMAIL_VERIFICATION_REQUIRED=not bool(test_config and test_config.get("TESTING")),
     )
     if test_config:
         app.config.update(test_config)
