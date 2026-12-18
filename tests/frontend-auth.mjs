@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import http from "node:http";
+import { chromium } from "playwright";
+
+const html = await readFile(new URL("../Honesty.html", import.meta.url), "utf8");
+const server = http.createServer((request, response) => {
+  if (request.url === "/" || request.url === "/index.html") {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(html);
+    return;
+  }
+  response.writeHead(404);
+  response.end();
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+let browser;
+try {
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  let forgotPayload;
+  await page.route("**/api/auth/password/forgot", async (route) => {
+    forgotPayload = route.request().postDataJSON();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        message: "If an eligible account exists, a password-reset email will be sent shortly.",
+      }),
+    });
+  });
+
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.getByRole("button", { name: /Use a real account/ }).click();
+  await page.locator("#apiEmail").fill("browser-test@example.com");
+  await page.locator("#apiPassword").fill("this-password-must-not-be-retained");
+  const requestStarted = page.waitForRequest("**/api/auth/password/forgot");
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await requestStarted;
+
+  assert.equal(await page.locator("#apiPassword").inputValue(), "",
+    "Forgot Password must clear the password immediately.");
+  assert.deepEqual(forgotPayload, { email: "browser-test@example.com" });
+  await page.getByRole("heading", { name: "Check your email" }).waitFor();
+  assert.equal(await page.locator("#apiPassword").count(), 0,
+    "The confirmation screen must not retain a password input.");
+  assert.equal((await page.locator("#app").innerText()).includes("this-password-must-not-be-retained"), false,
+    "The previous password must not appear in the rendered UI.");
+
+  await page.getByRole("button", { name: "Back to login" }).click();
+  await page.locator("#apiPassword").waitFor();
+  assert.equal(await page.locator("#apiPassword").inputValue(), "",
+    "Returning to login must not restore the previous password.");
+
+  console.log("Frontend auth browser test passed.");
+} finally {
+  if (browser) await browser.close();
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+}
