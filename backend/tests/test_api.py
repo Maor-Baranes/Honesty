@@ -322,6 +322,57 @@ def set_profile(client, headers, sex, *, mine=None, red=None, preferences=None, 
     assert response.status_code == 200, response.get_json()
 
 
+def test_bulk_interest_loads_match_individual_counts(client):
+    from app.routes import bulk_interest_loads, interest_load
+
+    target_id, _ = create_user(client, "bulk-slot-target@example.com")
+    active_id, _ = create_user(client, "bulk-slot-active@example.com")
+    pending_id, _ = create_user(client, "bulk-slot-pending@example.com")
+    reciprocal_id, _ = create_user(client, "bulk-slot-reciprocal@example.com")
+    blocked_id, _ = create_user(client, "bulk-slot-blocked@example.com")
+    ended_id, _ = create_user(client, "bulk-slot-ended@example.com")
+
+    with client.application.app_context():
+        low, high = sorted((target_id, active_id))
+        db.session.add(Match(user_low_id=low, user_high_id=high))
+        db.session.add(Swipe(from_user_id=pending_id, to_user_id=target_id, action="like"))
+        db.session.add_all([
+            Swipe(from_user_id=reciprocal_id, to_user_id=target_id, action="like"),
+            Swipe(from_user_id=target_id, to_user_id=reciprocal_id, action="pass"),
+            Swipe(from_user_id=blocked_id, to_user_id=target_id, action="like"),
+        ])
+        db.session.add(Block(blocker_id=target_id, blocked_id=blocked_id))
+        low, high = sorted((target_id, ended_id))
+        db.session.add(Match(
+            user_low_id=low, user_high_id=high,
+            ended_at=utcnow(), ended_reason="expired",
+        ))
+        db.session.commit()
+
+        ids = [target_id, active_id, pending_id, reciprocal_id, blocked_id, ended_id]
+        bulk = bulk_interest_loads(ids)
+        assert bulk == {user_id: interest_load(user_id) for user_id in ids}
+        assert bulk[target_id] == 2
+
+
+def test_latest_verification_statuses_use_most_recent_request(client):
+    from app.routes import latest_verification_statuses, serialize_profile
+
+    user_id, _ = create_user(client, "bulk-verification@example.com")
+    with client.application.app_context():
+        db.session.add_all([
+            VerificationRequest(user_id=user_id, method="id", status="pending"),
+            VerificationRequest(user_id=user_id, method="selfie", status="approved"),
+        ])
+        db.session.commit()
+        latest = latest_verification_statuses([user_id])
+        profile = db.session.get(Profile, user_id)
+        assert latest[user_id] == "approved"
+        assert serialize_profile(
+            profile, verification_status=latest[user_id]
+        )["verification_status"] == "approved"
+
+
 def test_discovery_enforces_equal_visible_gender_cohort(client):
     _, m1 = create_user(client, "balance-m1@example.com")
     _, m2 = create_user(client, "balance-m2@example.com")

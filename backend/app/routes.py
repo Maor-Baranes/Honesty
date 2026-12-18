@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
-from sqlalchemy import and_, case, func, or_, select, text
+from sqlalchemy import and_, case, func, or_, select, text, union_all
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import aliased
 
@@ -361,6 +361,89 @@ def interest_load(user_id):
     return active_matches + pending
 
 
+def bulk_interest_loads(user_ids):
+    """Return slot counts for many users with two grouped queries, not N+1s."""
+    ids = sorted({int(user_id) for user_id in user_ids})
+    if not ids:
+        return {}
+    cutoff = utcnow() - MATCH_TTL
+    participants = db.session.query(
+        Match.user_low_id.label("user_id")
+    ).filter(
+        Match.ended_at.is_(None), Match.last_message_at > cutoff
+    ).union_all(
+        db.session.query(Match.user_high_id.label("user_id")).filter(
+            Match.ended_at.is_(None), Match.last_message_at > cutoff
+        )
+    ).subquery()
+    active_counts = dict(db.session.query(
+        participants.c.user_id, func.count()
+    ).filter(participants.c.user_id.in_(ids)).group_by(
+        participants.c.user_id
+    ).all())
+
+    incoming = aliased(Swipe)
+    reciprocal = aliased(Swipe)
+    pair_match = aliased(Match)
+    pending_counts = dict(db.session.query(
+        incoming.to_user_id, func.count(incoming.id)
+    ).filter(
+        incoming.to_user_id.in_(ids),
+        incoming.action == "like",
+        ~db.session.query(Block.id).filter(or_(
+            and_(Block.blocker_id == incoming.to_user_id,
+                 Block.blocked_id == incoming.from_user_id),
+            and_(Block.blocker_id == incoming.from_user_id,
+                 Block.blocked_id == incoming.to_user_id),
+        )).exists(),
+        ~db.session.query(reciprocal.id).filter(
+            reciprocal.from_user_id == incoming.to_user_id,
+            reciprocal.to_user_id == incoming.from_user_id,
+        ).exists(),
+        ~db.session.query(pair_match.id).filter(or_(
+            and_(pair_match.user_low_id == incoming.to_user_id,
+                 pair_match.user_high_id == incoming.from_user_id),
+            and_(pair_match.user_low_id == incoming.from_user_id,
+                 pair_match.user_high_id == incoming.to_user_id),
+        )).exists(),
+    ).group_by(incoming.to_user_id).all())
+    return {
+        user_id: int(active_counts.get(user_id, 0)) + int(pending_counts.get(user_id, 0))
+        for user_id in ids
+    }
+
+
+def blocked_user_ids(user_id):
+    """All users blocked by or blocking this user, fetched in one query."""
+    rows = db.session.query(Block.blocked_id.label("other_id")).filter(
+        Block.blocker_id == user_id
+    ).union(
+        db.session.query(Block.blocker_id.label("other_id")).filter(
+            Block.blocked_id == user_id
+        )
+    ).all()
+    return {row[0] for row in rows}
+
+
+def latest_verification_statuses(user_ids):
+    """Fetch each user's latest verification status in one window-function query."""
+    ids = sorted({int(user_id) for user_id in user_ids})
+    if not ids:
+        return {}
+    ranked = db.session.query(
+        VerificationRequest.user_id.label("user_id"),
+        VerificationRequest.status.label("status"),
+        func.row_number().over(
+            partition_by=VerificationRequest.user_id,
+            order_by=(VerificationRequest.submitted_at.desc(),
+                      VerificationRequest.id.desc()),
+        ).label("position"),
+    ).filter(VerificationRequest.user_id.in_(ids)).subquery()
+    return dict(db.session.query(
+        ranked.c.user_id, ranked.c.status
+    ).filter(ranked.c.position == 1).all())
+
+
 PUBLIC_PROFILE_DETAIL_FIELDS = frozenset({
     "sex", "verifyMethod", "about", "curJob", "dreamJob", "passion",
     "religion", "diet", "reason", "when", "firstConv", "genConv",
@@ -368,7 +451,7 @@ PUBLIC_PROFILE_DETAIL_FIELDS = frozenset({
 })
 
 
-def serialize_profile(profile, *, include_private=False):
+def serialize_profile(profile, *, include_private=False, verification_status=None):
     if profile is None:
         return None
     # Apply the allowlist at read time too, so previously stored legacy or
@@ -378,10 +461,12 @@ def serialize_profile(profile, *, include_private=False):
         if key in PUBLIC_PROFILE_DETAIL_FIELDS
     }
     details.pop("_moderation_suspended", None)
-    latest_verification = VerificationRequest.query.filter_by(
-        user_id=profile.user_id
-    ).order_by(VerificationRequest.submitted_at.desc()).first()
-    verification_status = latest_verification.status if latest_verification else "unverified"
+    if verification_status is None:
+        latest_verification = VerificationRequest.query.filter_by(
+            user_id=profile.user_id
+        ).order_by(VerificationRequest.submitted_at.desc(),
+                   VerificationRequest.id.desc()).first()
+        verification_status = latest_verification.status if latest_verification else "unverified"
     # Verification is server-controlled; profile JSON can never grant the badge.
     details["verifyConfirmed"] = verification_status == "approved"
     details["verificationStatus"] = verification_status
@@ -947,21 +1032,19 @@ def discover():
         Swipe.from_user_id == viewer_id
     )
     cohort_ids = balanced_discovery_ids(viewer_id)
+    cohort_size = len(cohort_ids) // 2
     if viewer_id not in cohort_ids:
         return jsonify({"profiles": [], "balance": {
-            "status": "waiting", "discoverable_female": len([
-                p for p in cohort_ids
-                if (db.session.get(Profile, p).details or {}).get("sex") == "f"
-            ]), "discoverable_male": len([
-                p for p in cohort_ids
-                if (db.session.get(Profile, p).details or {}).get("sex") == "m"
-            ]), "your_profile_in_cohort": False,
+            "status": "waiting", "discoverable_female": cohort_size,
+            "discoverable_male": cohort_size,
+            "your_profile_in_cohort": False,
             "like_pass": like_pass_metrics(viewer_id=viewer_id),
         }})
     # Scan in bounded batches until 300 eligible cards are found. Applying
     # age/dealbreaker/block/slot filters after a single LIMIT would otherwise
     # let 300 incompatible early IDs hide every compatible profile after them.
     visible_profiles = []
+    blocked_ids = blocked_user_ids(viewer_id)
     success_counts = successful_meeting_counts()
     match_counts = total_match_counts()
     scan_offset = 0
@@ -999,22 +1082,27 @@ def discover():
         if not batch:
             break
         scan_offset += len(batch)
+        slot_counts = bulk_interest_loads(profile.user_id for profile in batch)
         for profile in batch:
             if (
-                passes_mutual_preferences(viewer, profile)
-                and not is_blocked_either_way(viewer_id, profile.user_id)
-                and interest_load(profile.user_id) < MAX_INTERESTS
+                profile.user_id not in blocked_ids
+                and slot_counts.get(profile.user_id, 0) < MAX_INTERESTS
+                and passes_mutual_preferences(viewer, profile)
             ):
                 visible_profiles.append(profile)
                 if len(visible_profiles) >= 300:
                     break
-    visible = [serialize_profile(p) for p in visible_profiles]
-    counts = {"f": 0, "m": 0}
-    for profile_id in cohort_ids:
-        profile = db.session.get(Profile, profile_id)
-        sex = (profile.details or {}).get("sex") if profile else None
-        if sex in counts:
-            counts[sex] += 1
+    verification_statuses = latest_verification_statuses(
+        profile.user_id for profile in visible_profiles
+    )
+    visible = [
+        serialize_profile(
+            profile,
+            verification_status=verification_statuses.get(profile.user_id, "unverified"),
+        )
+        for profile in visible_profiles
+    ]
+    counts = {"f": cohort_size, "m": cohort_size}
     return jsonify({"profiles": visible, "balance": {
         "status": "balanced" if cohort_ids else "waiting",
         "discoverable_female": counts["f"], "discoverable_male": counts["m"],
@@ -1546,11 +1634,22 @@ def blind_date():
         Profile.is_visible.is_(True),
         ~Profile.user_id.in_(already_seen),
     ).all()
-    candidates = [p for p in candidates
-                  if passes_mutual_preferences(viewer, p)
-                  and not is_blocked_either_way(user_id, p.user_id)
-                  and interest_load(p.user_id) < MAX_INTERESTS
-                  and not Swipe.query.filter_by(from_user_id=p.user_id, to_user_id=user_id).first()]
+    candidate_ids = [p.user_id for p in candidates]
+    blocked_ids = blocked_user_ids(user_id)
+    slot_counts = bulk_interest_loads(candidate_ids)
+    reciprocal_ids = {
+        row[0] for row in db.session.query(Swipe.from_user_id).filter(
+            Swipe.from_user_id.in_(candidate_ids),
+            Swipe.to_user_id == user_id,
+        ).all()
+    }
+    candidates = [
+        profile for profile in candidates
+        if profile.user_id not in blocked_ids
+        and profile.user_id not in reciprocal_ids
+        and slot_counts.get(profile.user_id, 0) < MAX_INTERESTS
+        and passes_mutual_preferences(viewer, profile)
+    ]
     if not candidates:
         return jsonify({"error": "No eligible blind-date participants are available right now."}), 404
     candidate = random.choice(candidates)
