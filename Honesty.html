@@ -648,6 +648,15 @@
     outline: 3px solid #5c321e;
     outline-offset: 3px;
   }
+  .legal-links {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 16px 18px calc(20px + env(safe-area-inset-bottom));
+    font-size: 13px;
+  }
+  .legal-links a { color: var(--ac); text-underline-offset: 3px; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       scroll-behavior: auto !important;
@@ -672,6 +681,10 @@
   <div class="tagline">Fixing the dating world.</div>
   <div class="spinner"></div>
 </main>
+<footer class="legal-links" aria-label="Legal information">
+  <a href="./privacy.html">Privacy Policy</a>
+  <a href="./terms.html">Terms of Service</a>
+</footer>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
