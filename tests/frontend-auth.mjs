@@ -209,11 +209,22 @@ try {
   const welcomePage = await browser.newPage();
   await welcomePage.goto(`http://127.0.0.1:${server.address().port}/`);
   await assertAccessiblePalette(welcomePage, "welcome screen");
-  await welcomePage.keyboard.press("Tab");
-  const focusedControl = await welcomePage.evaluate(() => ({
-    style: getComputedStyle(document.activeElement).outlineStyle,
-    width: parseFloat(getComputedStyle(document.activeElement).outlineWidth)
-  }));
+  let focusedControl = null;
+  for (let index = 0; index < 12; index++) {
+    await welcomePage.keyboard.press("Tab");
+    focusedControl = await welcomePage.evaluate(() => {
+      const element = document.activeElement;
+      const styles = getComputedStyle(element);
+      return {
+        visible: element.matches(":focus-visible"),
+        tag: element.tagName,
+        style: styles.outlineStyle,
+        width: parseFloat(styles.outlineWidth)
+      };
+    });
+    if (focusedControl.visible) break;
+  }
+  assert.ok(focusedControl?.visible, "Keyboard navigation must expose a visible focus target.");
   assert.equal(focusedControl.style, "solid", "Keyboard focus must be visibly outlined.");
   assert.ok(focusedControl.width >= 3, "Keyboard focus outline must be at least 3px.");
   await welcomePage.emulateMedia({ reducedMotion: "reduce" });
