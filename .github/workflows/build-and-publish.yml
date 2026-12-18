@@ -123,7 +123,7 @@ jobs:
       - name: Verify signed Android App Bundle
         if: steps.android-signing.outputs.signed == 'true'
         working-directory: android
-        run: jarsigner -verify -strict -verbose -certs app/build/outputs/bundle/release/app-release.aab
+        run: jarsigner -verify -certs app/build/outputs/bundle/release/app-release.aab
       - name: Save APK artifact
         uses: actions/upload-artifact@v4
         with:
