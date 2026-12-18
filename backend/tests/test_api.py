@@ -52,6 +52,14 @@ def test_rate_limit_key_uses_render_forwarded_client_ip(client):
         assert get_client_ip() == "192.0.2.45"
 
 
+def test_api_responses_disable_caching_of_private_data(client):
+    _, headers = create_user(client, "no-cache@example.com")
+    me = client.get("/api/me", headers=headers)
+    assert me.status_code == 200
+    assert me.headers["Cache-Control"] == "no-store"
+    assert me.headers["Pragma"] == "no-cache"
+    assert me.headers["X-Content-Type-Options"] == "nosniff"
+
 def test_health(client):
     response = client.get("/api/health")
     assert response.status_code == 200
