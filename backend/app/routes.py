@@ -807,12 +807,21 @@ def update_profile():
         try:
             min_age = int(preferences.get("minAge", 18))
             max_age = int(preferences.get("maxAge", 45))
+            max_km = int(preferences.get("maxKm", 50))
         except (TypeError, ValueError):
-            return jsonify({"error": "Age preferences must be numbers."}), 400
+            return jsonify({"error": "Age and distance preferences must be numbers."}), 400
         if min_age < 18 or max_age > 99 or min_age > max_age:
             return jsonify({"error": "Age preference range must be between 18 and 99."}), 400
+        if max_km < 2 or max_km > 200:
+            return jsonify({"error": "Maximum distance must be between 2 and 200 km."}), 400
+        mode = preferences.get("mode", "swipe")
+        if mode not in ("swipe", "compat", "blind"):
+            return jsonify({"error": "Choose a supported discovery mode."}), 400
         profile.preferences = {
-            **preferences, "minAge": min_age, "maxAge": max_age,
+            "minAge": min_age,
+            "maxAge": max_age,
+            "maxKm": max_km,
+            "mode": mode,
             "mustHave": list(dict.fromkeys(must_have)),
         }
     if "details" in data:
