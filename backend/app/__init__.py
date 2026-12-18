@@ -9,6 +9,8 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from dotenv import load_dotenv
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 load_dotenv()
 
@@ -100,6 +102,23 @@ def create_app(test_config=None):
 
     @app.get("/")
     def root():
-        return jsonify({"app": "Honesty API", "status": "ok", "docs": "/api/health"})
+        # Render's default service probe requests /. Make that probe verify the
+        # database too, rather than reporting healthy while the API is unusable.
+        try:
+            db.session.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            db.session.rollback()
+            return jsonify({
+                "app": "Honesty API",
+                "status": "unavailable",
+                "database": "unavailable",
+                "docs": "/api/health",
+            }), 503
+        return jsonify({
+            "app": "Honesty API",
+            "status": "ok",
+            "database": "ok",
+            "docs": "/api/health",
+        })
 
     return app
