@@ -1408,6 +1408,8 @@
   let apiBalance = null;
   let apiPollBusy = false;
   let apiError = '';
+  let apiAuthNotice = '';
+  let apiResetToken = new URLSearchParams(location.search).get('reset_password') || '';
 
   async function apiRequest(path, options = {}) {
     const headers = Object.assign({'Content-Type':'application/json'}, options.headers || {});
@@ -1530,6 +1532,18 @@
       app.innerHTML = '<h1>Honesty</h1><div class="tagline">Fixing the dating world.</div><div class="spinner"></div><p style="text-align:center"><small>Connecting to your account…</small></p>';
       return;
     }
+    if (apiResetToken) {
+      app.innerHTML = `
+        <h1>Honesty</h1><div class="tagline">Fixing the dating world.</div>
+        <div class="panel">
+          <h2>Choose a new password</h2>
+          ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
+          <input id="apiNewPassword" type="password" autocomplete="new-password" placeholder="New password (10–256 characters)">
+          <button class="go" data-api="complete-reset">Reset password</button>
+          <button class="ghost" data-api="cancel-reset">Back to login</button>
+        </div>`;
+      return;
+    }
     app.innerHTML = `
       <h1>Honesty</h1><div class="tagline">Fixing the dating world.</div>
       <div class="panel">
@@ -1539,9 +1553,14 @@
         <input id="apiEmail" type="email" autocomplete="email" placeholder="Email address">
         <input id="apiPassword" type="password" autocomplete="current-password" placeholder="Password (at least 10 characters)">
         ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
+        ${apiAuthNotice ? '<div class="rule-banner">' + esc(apiAuthNotice) + '</div>' : ''}
         <button class="go" data-api="register">Create account</button>
         <button class="ghost" data-api="login">Log in</button>
-        <small>Use a password you do not use on other websites. Email verification and password reset are not implemented yet.</small>
+        <div class="row">
+          <button class="ghost" data-api="resend-verification">Resend verification email</button>
+          <button class="ghost" data-api="forgot-password">Forgot password?</button>
+        </div>
+        <small>New accounts must verify their email before using Honesty. Password-reset links expire after one hour.</small>
       </div>
       <button class="speedrun-btn" data-api="demo">Continue with local demo</button>
     `;
@@ -1558,6 +1577,12 @@
     const endpoint = mode === 'register' ? '/auth/register' : '/auth/login';
     const payload = mode === 'register' ? {email,password,name} : {email,password};
     const data = await apiRequest(endpoint, {method:'POST',body:JSON.stringify(payload)});
+    if (data.verification_pending) {
+      apiAuthNotice = data.message || 'Check your email for a verification link.';
+      apiError = '';
+      renderApiApp();
+      return;
+    }
     apiToken = data.access_token;
     localStorage.setItem(API_TOKEN_KEY, apiToken);
     apiMode = true;
@@ -1699,6 +1724,27 @@
         apiMode = true; apiLoading = false; apiError = ''; renderApiApp();
       } else if (action === 'register' || action === 'login') {
         await apiLoginOrCreate(action);
+      } else if (action === 'resend-verification' || action === 'forgot-password') {
+        const email = ($('#apiEmail')?.value || '').trim();
+        if (!email || !email.includes('@')) throw new Error('Enter your email address first.');
+        const endpoint = action === 'resend-verification' ? '/auth/email/resend' : '/auth/password/forgot';
+        const data = await apiRequest(endpoint,{method:'POST',body:JSON.stringify({email})});
+        apiAuthNotice = data.message;
+        apiError = '';
+        renderApiApp();
+      } else if (action === 'complete-reset') {
+        const password = $('#apiNewPassword')?.value || '';
+        const data = await apiRequest('/auth/password/reset',{method:'POST',body:JSON.stringify({token:apiResetToken,password})});
+        apiResetToken = '';
+        apiAuthNotice = data.message;
+        apiError = '';
+        history.replaceState({},'',location.pathname);
+        renderApiApp();
+      } else if (action === 'cancel-reset') {
+        apiResetToken = '';
+        apiError = '';
+        history.replaceState({},'',location.pathname);
+        renderApiApp();
       } else if (action === 'demo') {
         apiMode = false; state.step = 'phone'; render();
       } else if (action === 'logout') {
@@ -2836,7 +2882,23 @@
   }
 
   checkExpirations();
-  if (apiToken) { apiMode = true; apiRestoreSession(); } else { render(); }
+  const verificationLinkToken = new URLSearchParams(location.search).get('verify_email');
+  if (verificationLinkToken) {
+    apiMode = true;
+    apiLoading = true;
+    renderApiApp();
+    apiRequest('/auth/email/verify',{method:'POST',body:JSON.stringify({token:verificationLinkToken})})
+      .then(data => { apiAuthNotice = data.message; apiError = ''; })
+      .catch(err => { apiError = err.message || 'Email verification failed.'; })
+      .finally(() => {
+        history.replaceState({},'',location.pathname);
+        apiLoading = false;
+        renderApiApp();
+      });
+  } else if (apiResetToken) {
+    apiMode = true;
+    renderApiApp();
+  } else if (apiToken) { apiMode = true; apiRestoreSession(); } else { render(); }
   setInterval(apiPoll, 20000);
 
   setTimeout(() => {
