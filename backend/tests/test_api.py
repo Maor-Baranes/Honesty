@@ -875,3 +875,70 @@ def test_api_traffic_expires_stale_matches_globally(client):
         match = db.session.get(Match, match_id)
         assert match.ended_reason == "expired"
         assert match.ended_at is not None
+
+
+
+def test_brevo_email_verification_and_password_reset(client, monkeypatch):
+    sent = []
+
+    def fake_send(recipient, subject, html_content, text_content):
+        sent.append((recipient, subject, html_content, text_content))
+
+    from app import routes
+    monkeypatch.setattr(routes, "send_transactional_email", fake_send)
+    client.application.config["EMAIL_VERIFICATION_REQUIRED"] = True
+
+    registered = client.post("/api/auth/register", json={
+        "email": "email-flow@example.com",
+        "password": "correct-horse-battery",
+        "name": "Email Flow",
+    })
+    assert registered.status_code == 201
+    assert registered.get_json()["verification_pending"] is True
+    assert len(sent) == 1
+    assert sent[0][0] == "email-flow@example.com"
+    verify_token = sent[0][3].split("verify_email=", 1)[1].split()[0]
+
+    blocked_login = client.post("/api/auth/login", json={
+        "email": "email-flow@example.com",
+        "password": "correct-horse-battery",
+    })
+    assert blocked_login.status_code == 403
+    assert blocked_login.get_json()["verification_required"] is True
+
+    verified = client.post("/api/auth/email/verify", json={"token": verify_token})
+    assert verified.status_code == 200
+    assert verified.get_json()["status"] == "email_verified"
+    login = client.post("/api/auth/login", json={
+        "email": "email-flow@example.com",
+        "password": "correct-horse-battery",
+    })
+    assert login.status_code == 200
+
+    forgot = client.post("/api/auth/password/forgot", json={
+        "email": "email-flow@example.com",
+    })
+    assert forgot.status_code == 200
+    assert len(sent) == 2
+    reset_token = sent[1][3].split("reset_password=", 1)[1].split()[0]
+
+    reset = client.post("/api/auth/password/reset", json={
+        "token": reset_token,
+        "password": "a-different-secure-password",
+    })
+    assert reset.status_code == 200
+    assert reset.get_json()["status"] == "password_reset"
+    assert client.post("/api/auth/login", json={
+        "email": "email-flow@example.com",
+        "password": "correct-horse-battery",
+    }).status_code == 401
+    assert client.post("/api/auth/login", json={
+        "email": "email-flow@example.com",
+        "password": "a-different-secure-password",
+    }).status_code == 200
+
+    reused = client.post("/api/auth/password/reset", json={
+        "token": reset_token,
+        "password": "another-secure-password",
+    })
+    assert reused.status_code == 400
