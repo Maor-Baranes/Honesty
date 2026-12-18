@@ -569,7 +569,15 @@ def resend_verification_email():
             select(User).where(User.email == email).with_for_update()
         ).scalars().first()
     status = db.session.get(EmailVerification, user.id) if user else None
-    if user and (status is None or status.verified_at is None):
+    if not user:
+        current_app.logger.info("Verification resend: no matching account")
+    elif status is not None and status.verified_at is not None:
+        current_app.logger.info("Verification resend: account %s is already verified", user.id)
+    else:
+        current_app.logger.info(
+            "Verification resend: attempting delivery for account %s (status row missing: %s)",
+            user.id, status is None,
+        )
         try:
             # Accounts created before email verification was introduced have
             # no status row. Create one now so resend can issue their first link.
@@ -578,6 +586,7 @@ def resend_verification_email():
                 db.session.add(status)
                 db.session.flush()
             issue_email_action_token(user, "verify")
+            current_app.logger.info("Verification resend: provider accepted email for account %s", user.id)
         except RuntimeError:
             db.session.rollback()
             current_app.logger.exception("Verification resend failed for user %s", user.id)
