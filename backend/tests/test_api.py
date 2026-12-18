@@ -1832,10 +1832,17 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
     client = app.test_client()
     reporter_id, reporter = create_user(client, "report-limit@example.com")
     set_profile(client, reporter, "m")
-
+    # Keep the discovery cohort balanced so all six target profiles are eligible.
     for index in range(5):
+        _, extra_male = create_user(client, f"report-cohort-male-{index}@example.com")
+        set_profile(client, extra_male, "m")
+    targets = []
+    for index in range(6):
         target_id, target = create_user(client, f"report-target-{index}@example.com")
         set_profile(client, target, "f")
+        targets.append((target_id, target))
+
+    for index, (target_id, target) in enumerate(targets[:5]):
         client.post("/api/interactions", headers=reporter,
                     json={"target_id": target_id, "action": "like"})
         mutual = client.post("/api/interactions", headers=target,
@@ -1855,12 +1862,7 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
             match_row.ended_reason = "reported"
             db.session.commit()
 
-    target_id, target = create_user(client, "report-target-over-limit@example.com")
-    set_profile(client, target, "f")
-    client.post("/api/interactions", headers=reporter,
-                json={"target_id": target_id, "action": "like"})
-    mutual = client.post("/api/interactions", headers=target,
-                         json={"target_id": reporter_id, "action": "like"})
+    target_id, target = targets[5]
     assert mutual.status_code == 201
     blocked = client.post(
         "/api/reports",
