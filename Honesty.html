@@ -1830,7 +1830,12 @@
       } else if (action === 'change-password') {
         const current_password = $('#currentPassword')?.value || '';
         const new_password = $('#newPassword')?.value || '';
-        await apiRequest('/me/password', {method:'PUT',body:JSON.stringify({current_password,new_password})});
+        const result = await apiRequest('/me/password', {method:'PUT',body:JSON.stringify({current_password,new_password})});
+        // The server revokes every previous session when the password changes.
+        // Replace this session's token immediately so the user stays signed in.
+        if (!result.access_token) throw new Error('Password changed, but the session could not be renewed. Please log in again.');
+        apiToken = result.access_token;
+        localStorage.setItem(API_TOKEN_KEY, apiToken);
         $('#currentPassword').value = '';
         $('#newPassword').value = '';
         toast('Password changed.');

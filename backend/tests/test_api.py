@@ -1160,12 +1160,14 @@ def test_password_change_requires_current_password(client):
     })
     assert changed.status_code == 200
     assert client.get("/api/me", headers=headers).status_code == 401
+    new_token = changed.get_json()["access_token"]
+    assert new_token
+    new_headers = {"Authorization": f"Bearer {new_token}"}
+    assert client.get("/api/me", headers=new_headers).status_code == 200
     relogin = client.post("/api/auth/login", json={
         "email": "password-change@example.com", "password": "a-new-long-password"
     })
     assert relogin.status_code == 200
-    new_headers = {"Authorization": f"Bearer {relogin.get_json()['access_token']}"}
-    assert client.get("/api/me", headers=new_headers).status_code == 200
 
 
 def test_blocking_a_pending_like_releases_the_recipient_slot(client):

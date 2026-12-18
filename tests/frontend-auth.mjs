@@ -108,7 +108,61 @@ try {
   assert.equal(await deletionPage.getByRole("button", {name:/Use a real account/}).count(), 1,
     "Successful account deletion must return the user to the welcome screen.");
 
-  console.log("Frontend auth and account-deletion browser tests passed.");
+  // A successful password change must rotate the stored token so the current
+  // session remains usable while all older sessions are revoked.
+  const passwordPage = await browser.newPage();
+  let passwordChangePayload;
+  let passwordChangeAuth;
+  await passwordPage.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const pathname = url.pathname.replace(/^\/api/, "");
+    if (pathname === "/auth/login" && request.method() === "POST") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({access_token:"old-session-token"})});
+    } else if (pathname === "/me" && request.method() === "GET") {
+      passwordChangeAuth = request.headers()["authorization"];
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+        user_id:43,email:"password-browser-test@example.com",incoming_interests:0,interest_limit:5,
+        profile:{id:43,name:"Password Test",age:28,bio:"",city:"",country:"",
+          photo_urls:[],details:{sex:"f"},is_visible:true,preferences:{}}
+      })});
+    } else if (pathname === "/discover") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({profiles:[],balance:null})});
+    } else if (pathname === "/matches") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({matches:[]})});
+    } else if (pathname === "/likes/incoming") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({likes:[]})});
+    } else if (pathname === "/blocks") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({blocked:[]})});
+    } else if (pathname === "/matches/history") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({history:[]})});
+    } else if (pathname === "/me/password" && request.method() === "PUT") {
+      passwordChangePayload = request.postDataJSON();
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+        status:"password_changed",access_token:"rotated-session-token"
+      })});
+    } else {
+      await route.fulfill({status:404,contentType:"application/json",body:JSON.stringify({error:"Unexpected test API request: "+request.method()+" "+pathname})});
+    }
+  });
+  await passwordPage.goto(`http://127.0.0.1:${server.address().port}/`);
+  await passwordPage.getByRole("button", {name:"Use a real account"}).click();
+  await passwordPage.locator("#apiEmail").fill("password-browser-test@example.com");
+  await passwordPage.locator("#apiPassword").fill("correct-current-password");
+  await passwordPage.getByRole("button", {name:"Log in"}).click();
+  await passwordPage.locator('[data-tab="me"]').click();
+  await passwordPage.locator("#currentPassword").fill("correct-current-password");
+  await passwordPage.locator("#newPassword").fill("a-new-secure-password");
+  await passwordPage.getByRole("button", {name:"Change password"}).click();
+  await passwordPage.waitForFunction(() => localStorage.getItem("honesty_api_token_v1") === "rotated-session-token");
+  assert.deepEqual(passwordChangePayload, {
+    current_password:"correct-current-password",new_password:"a-new-secure-password"
+  });
+  assert.equal(passwordChangeAuth, "Bearer old-session-token");
+  assert.equal(await passwordPage.locator("#currentPassword").inputValue(), "");
+  assert.equal(await passwordPage.locator("#newPassword").inputValue(), "");
+
+  console.log("Frontend auth, password rotation, and account-deletion browser tests passed.");
 } finally {
   if (browser) await browser.close();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

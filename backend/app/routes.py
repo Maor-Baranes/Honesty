@@ -899,7 +899,7 @@ def change_password():
         EmailActionToken.consumed_at.is_(None),
     ).delete(synchronize_session=False)
     db.session.commit()
-    return jsonify({"status": "password_changed"})
+    return jsonify({"status": "password_changed", "access_token": create_user_access_token(user)})
 
 
 @api.get("/me")
