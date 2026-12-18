@@ -261,6 +261,37 @@ def test_discovery_enforces_equal_visible_gender_cohort(client):
     assert all(p["details"]["sex"] == "f" for p in result["profiles"])
 
 
+def test_hidden_profiles_cannot_be_discovered_viewed_or_interacted_with(client):
+    viewer_id, viewer = create_user(client, "visibility-viewer@example.com")
+    hidden_id, hidden = create_user(client, "visibility-hidden@example.com")
+    visible_id, visible = create_user(client, "visibility-visible@example.com")
+    extra_id, extra = create_user(client, "visibility-extra@example.com")
+    set_profile(client, viewer, "m")
+    set_profile(client, hidden, "f")
+    set_profile(client, visible, "f")
+    set_profile(client, extra, "m")
+
+    hidden_update = client.put("/api/me/profile", headers=hidden,
+                               json={"is_visible": False})
+    assert hidden_update.status_code == 200
+
+    discovered = client.get("/api/discover", headers=viewer)
+    assert discovered.status_code == 200
+    assert hidden_id not in [p["id"] for p in discovered.get_json()["profiles"]]
+    assert visible_id in [p["id"] for p in discovered.get_json()["profiles"]]
+
+    viewed = client.post(f"/api/discover/{hidden_id}/view", headers=viewer, json={})
+    assert viewed.status_code == 409
+    liked = client.post("/api/interactions", headers=viewer, json={
+        "target_id": hidden_id, "action": "like"
+    })
+    assert liked.status_code == 409
+    with client.application.app_context():
+        assert ProfileImpression.query.filter_by(
+            viewer_id=viewer_id, profile_id=hidden_id
+        ).count() == 0
+
+
 def test_gender_like_rates_average_each_users_likes_per_decisions(client):
     m1_id, m1 = create_user(client, "ratio-m1@example.com")
     _, m2 = create_user(client, "ratio-m2@example.com")
@@ -468,6 +499,10 @@ def test_block_hides_profiles_and_ends_existing_match(client):
         ).count() == 0
     assert client.get("/api/matches", headers=a).get_json()["matches"] == []
     assert client.get("/api/matches", headers=b).get_json()["matches"] == []
+    # A blocked conversation is inaccessible even when its numeric match ID is known.
+    assert client.get(f"/api/matches/{match_id}/messages", headers=a).status_code == 410
+    assert client.post(f"/api/matches/{match_id}/messages", headers=b,
+                       json={"body": "Still there?"}).status_code == 410
     assert client.post(f"/api/users/{b_id}/block", headers=a, json={}).status_code == 200
     assert client.get("/api/blocks", headers=a).get_json()["blocked"][0]["id"] == b_id
     assert client.delete(f"/api/users/{b_id}/block", headers=a).status_code == 200
@@ -607,6 +642,71 @@ def test_account_deletion_removes_user_data(client):
     deleted = client.delete("/api/me", headers=headers, json={"password": "correct-horse-battery"})
     assert deleted.status_code == 200
     assert client.get("/api/me", headers=headers).status_code == 401
+
+
+def test_account_deletion_cleans_related_records_and_anonymizes_reports(client):
+    user_id, headers = create_user(client, "complete-delete@example.com")
+    other_id, other = create_user(client, "delete-match-other@example.com")
+    blocked_id, blocked = create_user(client, "delete-blocked@example.com")
+    set_profile(client, headers, "m")
+    set_profile(client, other, "f")
+    set_profile(client, blocked, "f")
+
+    client.post("/api/interactions", headers=headers, json={
+        "target_id": other_id, "action": "like"
+    })
+    mutual = client.post("/api/interactions", headers=other, json={
+        "target_id": user_id, "action": "like"
+    })
+    match_id = mutual.get_json()["match"]["id"]
+    assert client.post(f"/api/matches/{match_id}/messages", headers=headers,
+                       json={"body": "Hello"}).status_code == 201
+    assert client.post(f"/api/users/{blocked_id}/block", headers=headers,
+                       json={}).status_code == 200
+
+    with client.application.app_context():
+        db.session.add_all([
+            MatchOutcome(match_id=match_id, user_id=user_id, outcome="met"),
+            Report(reporter_id=user_id, reported_user_id=other_id,
+                   match_id=match_id, reason="Safety concern", description="Keep audit record."),
+            VerificationRequest(user_id=user_id, method="Live Selfie Liveness Check"),
+            EmailVerification(user_id=user_id, verified_at=utcnow()),
+            EmailActionToken(user_id=user_id, purpose="reset", token_hash="a" * 64,
+                             expires_at=utcnow() + timedelta(hours=1)),
+        ])
+        db.session.add(ProfileImpression(viewer_id=user_id, profile_id=blocked_id))
+        db.session.commit()
+
+    deleted = client.delete("/api/me", headers=headers,
+                             json={"password": "correct-horse-battery"})
+    assert deleted.status_code == 200
+    assert client.get("/api/me", headers=headers).status_code == 401
+
+    with client.application.app_context():
+        assert db.session.get(User, user_id) is None
+        assert db.session.get(Profile, user_id) is None
+        assert Swipe.query.filter(
+            (Swipe.from_user_id == user_id) | (Swipe.to_user_id == user_id)
+        ).count() == 0
+        assert Match.query.filter(
+            (Match.user_low_id == user_id) | (Match.user_high_id == user_id)
+        ).count() == 0
+        assert Message.query.filter_by(match_id=match_id).count() == 0
+        assert MatchOutcome.query.filter_by(user_id=user_id).count() == 0
+        assert VerificationRequest.query.filter_by(user_id=user_id).count() == 0
+        assert EmailVerification.query.filter_by(user_id=user_id).count() == 0
+        assert EmailActionToken.query.filter_by(user_id=user_id).count() == 0
+        assert Block.query.filter(
+            (Block.blocker_id == user_id) | (Block.blocked_id == user_id)
+        ).count() == 0
+        assert ProfileImpression.query.filter(
+            (ProfileImpression.viewer_id == user_id) |
+            (ProfileImpression.profile_id == user_id)
+        ).count() == 0
+        retained_report = Report.query.filter_by(reason="Safety concern").one()
+        assert retained_report.reporter_id is None
+        assert retained_report.reported_user_id == other_id
+        assert retained_report.match_id is None
 
 
 def test_auth_rejects_passwords_over_256_characters(client):
