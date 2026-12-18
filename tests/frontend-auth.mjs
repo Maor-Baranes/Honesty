@@ -100,13 +100,13 @@ try {
   await deletionPage.getByRole("button", {name:"Log in"}).click();
   await deletionPage.locator('[data-tab="me"]').click();
   await deletionPage.getByRole("button", {name:"Delete account"}).click();
-  await deletionPage.locator("#apiEmail").waitFor();
+  await deletionPage.getByRole("button", {name:/Use a real account/}).waitFor();
   assert.equal(deletionCalls, 1, "Account deletion must call the authenticated DELETE /me endpoint exactly once.");
   assert.deepEqual(deletionPayload, {password:"correct-current-password"});
   assert.equal(await deletionPage.evaluate(() => localStorage.getItem("honesty_api_token_v1")), null,
     "Successful account deletion must clear the saved authentication token.");
-  assert.equal(await deletionPage.locator("#apiEmail").count(), 1,
-    "Successful account deletion must return the user to the login screen.");
+  assert.equal(await deletionPage.getByRole("button", {name:/Use a real account/}).count(), 1,
+    "Successful account deletion must return the user to the welcome screen.");
 
   console.log("Frontend auth and account-deletion browser tests passed.");
 } finally {
