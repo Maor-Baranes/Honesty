@@ -104,16 +104,36 @@ jobs:
         run: npm run generate:icons
       - name: Sync app into Android project
         run: npx cap sync android
-      - name: Build APK
+      - name: Configure Android release signing
+        id: android-signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: node scripts/configure-android-signing.mjs
+      - name: Build Android packages
         working-directory: android
         run: ./gradlew assembleDebug bundleRelease
+      - name: Verify signed Android App Bundle
+        if: steps.android-signing.outputs.signed == 'true'
+        working-directory: android
+        run: jarsigner -verify -strict -verbose -certs app/build/outputs/bundle/release/app-release.aab
       - name: Save APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Honesty-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 90
-      - name: Save Android App Bundle artifact
+      - name: Save signed Android App Bundle
+        if: steps.android-signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Honesty-Android-AAB-signed
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 90
+      - name: Save unsigned Android App Bundle
+        if: steps.android-signing.outputs.signed != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Honesty-Android-AAB-unsigned

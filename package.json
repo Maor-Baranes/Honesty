@@ -10,7 +10,8 @@
     "android:add": "npm run generate:icons && npm run prepare:web && npx cap add android && npm run generate:icons",
     "android:sync": "npm run generate:icons && npm run prepare:web && npx cap sync android",
     "android:build": "npm run android:sync && cd android && gradlew.bat assembleDebug bundleRelease",
-    "test:frontend": "node tests/frontend-auth.mjs"
+    "test:frontend": "node tests/frontend-auth.mjs",
+    "android:configure-signing": "node scripts/configure-android-signing.mjs"
   },
   "dependencies": {
     "@capacitor/core": "7.4.3"

@@ -38,4 +38,5 @@ This is a beta, not a production-ready dating service.
 - Backend tests run in GitHub Actions.
 - GitHub Actions deploys GitHub Pages, builds the Android tester APK, and produces an Android App Bundle artifact.
 - Android adaptive and legacy launcher icons plus web/PWA icons are generated consistently from `scripts/generate-app-icons.mjs`.
-- The CI AAB is unsigned until a permanent Play upload key is configured; it is a release-build artifact, not yet a Play-uploadable signed bundle.
+- The CI release build signs its AAB only when all four Android upload-key secrets are configured in GitHub Actions. Without them, CI labels and stores the AAB as unsigned. The signing setup never uploads to Google Play.
+- To enable signing, create and safely back up a permanent RSA upload keystore, then add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` as GitHub Actions secrets. Never commit the keystore or share its passwords.
