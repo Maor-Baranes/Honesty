@@ -618,10 +618,18 @@ def test_unblock_allows_a_clean_new_match_without_restoring_old_messages(client)
 
 def test_report_is_stored_and_admin_can_review(client, monkeypatch):
     reporter_id, reporter = create_user(client, "reporter@example.com")
-    reported_id, _ = create_user(client, "reported@example.com")
+    reported_id, reported = create_user(client, "reported@example.com")
+    set_profile(client, reporter, "m")
+    set_profile(client, reported, "f")
+    assert client.post("/api/interactions", headers=reporter,
+                       json={"target_id": reported_id, "action": "like"}).status_code == 201
+    mutual = client.post("/api/interactions", headers=reported,
+                         json={"target_id": reporter_id, "action": "like"})
+    assert mutual.status_code == 201
+    match_id = mutual.get_json()["match"]["id"]
     response = client.post("/api/reports", headers=reporter, json={
-        "reported_user_id": reported_id, "reason": "Harassment",
-        "description": "Repeated unwanted messages.",
+        "reported_user_id": reported_id, "match_id": match_id,
+        "reason": "Harassment", "description": "Repeated unwanted messages.",
     })
     assert response.status_code == 201
     with client.application.app_context():
@@ -639,10 +647,21 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
     with client.application.app_context():
         hidden = db.session.get(Profile, reported_id)
         assert hidden.is_visible is False
+        assert hidden.details["_moderation_suspended"] is True
         assert ProfileImpression.query.filter(
             (ProfileImpression.viewer_id == reported_id)
             | (ProfileImpression.profile_id == reported_id)
         ).count() == 0
+        ended_match = db.session.get(Match, match_id)
+        assert ended_match.ended_reason == "moderation"
+        assert ended_match.ended_at is not None
+    assert client.get("/api/me", headers=reported).status_code == 401
+    assert client.get(f"/api/matches/{match_id}/messages",
+                      headers=reporter).status_code == 410
+    suspended_login = client.post("/api/auth/login", json={
+        "email": "reported@example.com", "password": "correct-horse-battery",
+    })
+    assert suspended_login.status_code == 403
 
 
 def test_verification_cannot_be_self_granted_and_requires_admin_review(client, monkeypatch):
