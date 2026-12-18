@@ -1,5 +1,12 @@
 name: Honesty backend tests
 
+concurrency:
+  group: honesty-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, master]
@@ -15,7 +22,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:16

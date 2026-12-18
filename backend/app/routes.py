@@ -8,7 +8,11 @@ import os
 import random
 import re
 import secrets
+import warnings
 from datetime import timedelta
+from io import BytesIO
+
+from PIL import Image
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -58,11 +62,30 @@ def is_safe_profile_photo(value):
         return False
     if not raw:
         return False
-    if header == "data:image/jpeg;base64":
-        return raw.startswith(b"\xff\xd8\xff")
-    if header == "data:image/png;base64":
-        return raw.startswith(b"\x89PNG\r\n\x1a\n")
-    return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    expected_format = {
+        "data:image/jpeg;base64": "JPEG",
+        "data:image/png;base64": "PNG",
+        "data:image/webp;base64": "WEBP",
+    }[header]
+    try:
+        # Signatures alone accept truncated or malformed files.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(raw)) as image:
+                if image.format != expected_format:
+                    return False
+                width, height = image.size
+                if width < 1 or height < 1 or width > 4096 or height > 4096:
+                    return False
+                if width * height > 12_000_000 or getattr(image, "n_frames", 1) != 1:
+                    return False
+                image.verify()
+            with Image.open(BytesIO(raw)) as image:
+                image.load()
+        return True
+    except (OSError, ValueError, Image.DecompressionBombError,
+            Image.DecompressionBombWarning):
+        return False
 
 
 @api.before_request

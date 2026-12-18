@@ -1,5 +1,8 @@
 import base64
 import os
+from io import BytesIO
+
+from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -1296,7 +1299,15 @@ def test_profile_photos_accept_raster_data_and_reject_svg_or_mismatched_payloads
     })
     assert disguised_svg.status_code == 400
 
-    valid_jpeg = base64.b64encode(b"\xff\xd8\xff\xe0test-image").decode("ascii")
+    malformed = base64.b64encode(b"\\xff\\xd8\\xff\\xe0not-a-real-image").decode("ascii")
+    rejected_malformed = client.put("/api/me/profile", headers=headers, json={
+        "photo_urls": [f"data:image/jpeg;base64,{malformed}"],
+    })
+    assert rejected_malformed.status_code == 400
+
+    image_bytes = BytesIO()
+    Image.new("RGB", (32, 32), "white").save(image_bytes, format="JPEG")
+    valid_jpeg = base64.b64encode(image_bytes.getvalue()).decode("ascii")
     accepted = client.put("/api/me/profile", headers=headers, json={
         "photo_urls": [f"data:image/jpeg;base64,{valid_jpeg}"],
     })

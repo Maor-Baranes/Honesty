@@ -61,7 +61,12 @@ def create_app(test_config=None):
         JWT_SECRET_KEY=os.getenv("JWT_SECRET_KEY", "dev-jwt-only-change-me"),
         JWT_ACCESS_TOKEN_EXPIRES=timedelta(hours=12),
         SQLALCHEMY_DATABASE_URI=database_url,
-        SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True} if database_url.startswith("postgresql+") else {},
+        SQLALCHEMY_ENGINE_OPTIONS={
+            "pool_pre_ping": True,
+            "pool_timeout": 10,
+            "pool_recycle": 300,
+            "connect_args": {"connect_timeout": 10},
+        } if database_url.startswith("postgresql+") else {},
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         MAX_CONTENT_LENGTH=8 * 1024 * 1024,
         EMAIL_VERIFICATION_REQUIRED=env_bool(

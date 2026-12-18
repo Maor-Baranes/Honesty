@@ -15,14 +15,21 @@ on:
       - '.github/workflows/build-and-publish.yml'
   workflow_dispatch:
 
+concurrency:
+  group: honesty-publish-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   pages-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - name: Get source
         uses: actions/checkout@v4
@@ -50,6 +57,10 @@ jobs:
   pages-deploy:
     needs: pages-build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -60,6 +71,9 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - name: Get source
         uses: actions/checkout@v4
