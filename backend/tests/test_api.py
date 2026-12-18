@@ -372,6 +372,31 @@ def test_profile_bio_rules_are_enforced_server_side(client):
     assert accepted.status_code == 200
 
 
+def test_conversation_preferences_reject_untrusted_markup(client):
+    _, headers = create_user(client, "conversation-xss@example.com")
+    set_profile(client, headers, "m")
+    for details in (
+        {"firstConv": {"sexual": "<img src=x onerror=alert(1)>"}},
+        {"genConv": {"serious": "Prefer<script>"}},
+        {"firstConv": ["Prefer", "Avoid"]},
+        {"genConv": {"unknown": "Prefer"}},
+    ):
+        response = client.put("/api/me/profile", headers=headers,
+                              json={"details": details})
+        assert response.status_code == 400
+
+    valid = client.put("/api/me/profile", headers=headers, json={
+        "details": {
+            "firstConv": {"sexual": "Avoid", "sarcasm": "Prefer"},
+            "genConv": {"serious": "Prefer"},
+        }
+    })
+    assert valid.status_code == 200
+    assert valid.get_json()["profile"]["details"]["firstConv"] == {
+        "sexual": "Avoid", "sarcasm": "Prefer", "serious": "Prefer",
+    }
+
+
 def test_gender_like_rates_average_each_users_likes_per_decisions(client):
     m1_id, m1 = create_user(client, "ratio-m1@example.com")
     _, m2 = create_user(client, "ratio-m2@example.com")
