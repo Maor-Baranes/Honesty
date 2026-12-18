@@ -661,6 +661,13 @@ def change_password():
     if len(new_password) < 10 or len(new_password) > 256:
         return jsonify({"error": "New password must be 10–256 characters."}), 400
     user.set_password(new_password)
+    # A previously issued reset link must not remain usable after the user
+    # has independently changed their password.
+    db.session.query(EmailActionToken).filter(
+        EmailActionToken.user_id == user.id,
+        EmailActionToken.purpose == "reset",
+        EmailActionToken.consumed_at.is_(None),
+    ).delete(synchronize_session=False)
     db.session.commit()
     return jsonify({"status": "password_changed"})
 

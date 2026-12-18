@@ -1409,6 +1409,8 @@
   let apiPollBusy = false;
   let apiError = '';
   let apiAuthNotice = '';
+  let apiForgotMode = false;
+  let apiForgotEmail = '';
   let apiResetToken = new URLSearchParams(location.search).get('reset_password') || '';
 
   async function apiRequest(path, options = {}) {
@@ -1544,6 +1546,17 @@
         </div>`;
       return;
     }
+    if (apiForgotMode) {
+      app.innerHTML = `
+        <h1>Honesty</h1><div class="tagline">Fixing the dating world.</div>
+        <div class="panel">
+          <h2>Check your email</h2>
+          <p>${esc(apiAuthNotice || 'If an eligible account exists, a password-reset email will be sent shortly.')}</p>
+          <small>Reset request for ${esc(apiForgotEmail)}.</small>
+          <button type="button" class="ghost" data-api="cancel-forgot-password">Back to login</button>
+        </div>`;
+      return;
+    }
     app.innerHTML = `
       <h1>Honesty</h1><div class="tagline">Fixing the dating world.</div>
       <div class="panel">
@@ -1554,15 +1567,15 @@
         <input id="apiPassword" type="password" autocomplete="current-password" placeholder="Password (at least 10 characters)">
         ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
         ${apiAuthNotice ? '<div class="rule-banner">' + esc(apiAuthNotice) + '</div>' : ''}
-        <button class="go" data-api="register">Create account</button>
-        <button class="ghost" data-api="login">Log in</button>
+        <button class="go" data-api="register" type="button">Create account</button>
+        <button class="ghost" data-api="login" type="button">Log in</button>
         <div class="row">
-          <button class="ghost" data-api="resend-verification">Resend verification email</button>
-          <button class="ghost" data-api="forgot-password">Forgot password?</button>
+          <button class="ghost" data-api="resend-verification" type="button">Resend verification email</button>
+          <button class="ghost" data-api="forgot-password" type="button">Forgot password?</button>
         </div>
         <small>New accounts must verify their email before using Honesty. Password-reset links expire after one hour.</small>
       </div>
-      <button class="speedrun-btn" data-api="demo">Continue with local demo</button>
+      <button class="speedrun-btn" data-api="demo" type="button">Continue with local demo</button>
     `;
   }
 
@@ -1731,17 +1744,29 @@
         const data = await apiRequest(endpoint,{method:'POST',body:JSON.stringify({email})});
         apiAuthNotice = data.message;
         apiError = '';
+        if (action === 'forgot-password') {
+          apiForgotEmail = email;
+          apiForgotMode = true;
+        }
+        renderApiApp();
+      } else if (action === 'cancel-forgot-password') {
+        apiForgotMode = false;
+        apiForgotEmail = '';
+        apiAuthNotice = '';
         renderApiApp();
       } else if (action === 'complete-reset') {
         const password = $('#apiNewPassword')?.value || '';
         const data = await apiRequest('/auth/password/reset',{method:'POST',body:JSON.stringify({token:apiResetToken,password})});
         apiResetToken = '';
+        apiForgotMode = false;
+        apiForgotEmail = '';
         apiAuthNotice = data.message;
         apiError = '';
         history.replaceState({},'',location.pathname);
         renderApiApp();
       } else if (action === 'cancel-reset') {
         apiResetToken = '';
+        apiForgotMode = false;
         apiError = '';
         history.replaceState({},'',location.pathname);
         renderApiApp();

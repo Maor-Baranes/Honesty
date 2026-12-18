@@ -942,3 +942,37 @@ def test_brevo_email_verification_and_password_reset(client, monkeypatch):
         "password": "another-secure-password",
     })
     assert reused.status_code == 400
+
+
+def test_password_change_invalidates_pending_reset_links(client, monkeypatch):
+    sent = []
+
+    from app import routes
+    monkeypatch.setattr(
+        routes, "send_transactional_email",
+        lambda recipient, subject, html_content, text_content:
+            sent.append((recipient, subject, html_content, text_content)),
+    )
+    _, headers = create_user(client, "invalidate-reset@example.com")
+    forgot = client.post("/api/auth/password/forgot", json={
+        "email": "invalidate-reset@example.com",
+    })
+    assert forgot.status_code == 200
+    assert len(sent) == 1
+    reset_token = sent[0][3].split("reset_password=", 1)[1].split()[0]
+
+    changed = client.put("/api/me/password", headers=headers, json={
+        "current_password": "correct-horse-battery",
+        "new_password": "a-new-secure-password",
+    })
+    assert changed.status_code == 200
+
+    stale_reset = client.post("/api/auth/password/reset", json={
+        "token": reset_token,
+        "password": "attacker-chosen-password",
+    })
+    assert stale_reset.status_code == 400
+    assert client.post("/api/auth/login", json={
+        "email": "invalidate-reset@example.com",
+        "password": "a-new-secure-password",
+    }).status_code == 200
