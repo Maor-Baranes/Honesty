@@ -66,7 +66,7 @@ try {
   await deletionPage.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const pathname = url.pathname.replace(/^\\/api/, "");
+    const pathname = url.pathname.replace(/^\/api/, "");
     if (pathname === "/auth/login" && request.method() === "POST") {
       await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({access_token:"browser-test-token"})});
     } else if (pathname === "/me" && request.method() === "GET") {
