@@ -11,10 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Generate private upload keystore
+      - name: Generate and encrypt private upload keystore
+        env:
+          PACKAGE_PASSWORD: ${{ secrets.ANDROID_KEY_PACKAGE_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ -z "$PACKAGE_PASSWORD" ]; then
+            echo "Add the ANDROID_KEY_PACKAGE_PASSWORD Actions secret before running this workflow."
+            exit 1
+          fi
           mkdir -p android-upload-key
           STORE_PASSWORD="$(openssl rand -base64 36 | tr -d '\n')"
           keytool -genkeypair -v \
@@ -31,11 +37,22 @@ jobs:
           ANDROID_KEY_ALIAS=honesty-upload
           ANDROID_KEY_PASSWORD=$STORE_PASSWORD
           EOF
-          chmod 600 android-upload-key/*
-      - name: Upload private key package
+          python -m pip install --quiet pyzipper
+          python - <<'PY'
+          import os, pyzipper
+          with pyzipper.AESZipFile("Honesty-Android-Upload-Key.zip", "w",
+                                   compression=pyzipper.ZIP_DEFLATED,
+                                   encryption=pyzipper.WZ_AES) as archive:
+              archive.setpassword(os.environ["PACKAGE_PASSWORD"].encode())
+              archive.write("android-upload-key/honesty-upload.jks", "honesty-upload.jks")
+              archive.write("android-upload-key/ANDROID_KEYSTORE_BASE64.txt", "ANDROID_KEYSTORE_BASE64.txt")
+              archive.write("android-upload-key/GITHUB_SECRETS.txt", "GITHUB_SECRETS.txt")
+          PY
+          rm -rf android-upload-key
+      - name: Upload encrypted key package
         uses: actions/upload-artifact@v4
         with:
-          name: Honesty-Android-Upload-Key
-          path: android-upload-key/
+          name: Honesty-Android-Upload-Key-ENCRYPTED
+          path: Honesty-Android-Upload-Key.zip
           retention-days: 1
           if-no-files-found: error
