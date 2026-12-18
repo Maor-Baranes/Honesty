@@ -46,6 +46,19 @@ def expire_stale_matches():
     return None
 
 
+def create_user_access_token(user):
+    # Bind sessions to the current password hash without putting that hash
+    # itself in the readable JWT payload.
+    secret = str(current_app.config["JWT_SECRET_KEY"]).encode("utf-8")
+    password_version = hmac.new(
+        secret, user.password_hash.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    return create_access_token(
+        identity=str(user.id),
+        additional_claims={"pwdv": password_version},
+    )
+
+
 def current_user():
     return db.session.get(User, int(get_jwt_identity()))
 
@@ -358,7 +371,7 @@ def email_only_auth():
         db.session.add(user)
         db.session.commit()
         created = True
-    token = create_access_token(identity=str(user.id))
+    token = create_user_access_token(user)
     return jsonify({"access_token": token, "user_id": user.id, "created": created})
 
 def email_delivery_configured():
@@ -502,7 +515,7 @@ def register():
             "message": "Account created. Check your email for a verification link.",
         }), 201
 
-    token = create_access_token(identity=str(user.id))
+    token = create_user_access_token(user)
     return jsonify({"access_token": token, "user_id": user.id}), 201
 
 
@@ -525,7 +538,7 @@ def login():
             "error": "Please verify your email before logging in.",
             "verification_required": True,
         }), 403
-    return jsonify({"access_token": create_access_token(identity=str(user.id)),
+    return jsonify({"access_token": create_user_access_token(user),
                     "user_id": user.id})
 
 
