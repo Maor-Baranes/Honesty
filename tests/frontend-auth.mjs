@@ -4,6 +4,8 @@ import http from "node:http";
 import { chromium } from "playwright";
 
 const html = await readFile(new URL("../Honesty.html", import.meta.url), "utf8");
+const privacyHtml = await readFile(new URL("../privacy.html", import.meta.url), "utf8");
+const termsHtml = await readFile(new URL("../terms.html", import.meta.url), "utf8");
 
 function relativeLuminance(hex) {
   const values = hex.replace("#", "").match(/.{2}/g).map(value => parseInt(value, 16) / 255);
@@ -45,9 +47,13 @@ async function assertAccessiblePalette(page, label) {
   }
 }
 const server = http.createServer((request, response) => {
-  if (request.url === "/" || request.url === "/index.html") {
+  const pathname = new URL(request.url, "http://localhost").pathname;
+  const page = pathname === "/privacy.html" ? privacyHtml
+    : pathname === "/terms.html" ? termsHtml
+    : pathname === "/" || pathname === "/index.html" ? html : null;
+  if (page) {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(html);
+    response.end(page);
     return;
   }
   response.writeHead(404);
@@ -209,6 +215,8 @@ try {
   const welcomePage = await browser.newPage();
   await welcomePage.goto(`http://127.0.0.1:${server.address().port}/`);
   await assertAccessiblePalette(welcomePage, "welcome screen");
+  assert.equal(await welcomePage.locator('footer.legal-links a[href="./privacy.html"]').count(),1);
+  assert.equal(await welcomePage.locator('footer.legal-links a[href="./terms.html"]').count(),1);
   const focusTarget = welcomePage.getByRole("button", {name:"Use a real account"});
   await focusTarget.focus();
   const focusedControl = await focusTarget.evaluate(element => ({
@@ -226,6 +234,15 @@ try {
   assert.ok(reducedMotionDuration <= 0.00002,
     "Reduced-motion preference must suppress interface transitions.");
   await welcomePage.close();
+
+  const privacyPage = await browser.newPage();
+  await privacyPage.goto(`http://127.0.0.1:${server.address().port}/privacy.html`);
+  await privacyPage.getByRole("heading", {name:"Privacy Policy"}).waitFor();
+  assert.ok((await privacyPage.locator("body").innerText()).includes("profile photos"));
+  await privacyPage.goto(`http://127.0.0.1:${server.address().port}/terms.html`);
+  await privacyPage.getByRole("heading", {name:"Terms of Service"}).waitFor();
+  assert.ok((await privacyPage.locator("body").innerText()).includes("at least 18"));
+  await privacyPage.close();
 
   // Exercise the real-account chat UI's bounded history loading and incremental send flow.
   const chatPage = await browser.newPage();
