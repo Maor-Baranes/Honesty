@@ -271,7 +271,8 @@ try {
     "Older history should be fetched with a before_id cursor.");
   assert.equal(messageReads.filter(item => item.after).length,0,
     "No unnecessary polling request should be needed to display the sent message.");
-\n  console.log("Frontend auth, password rotation, account deletion, and chat pagination browser tests passed.");
+
+  console.log("Frontend auth, password rotation, account deletion, and chat pagination browser tests passed.");
 } finally {
   if (browser) await browser.close();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
