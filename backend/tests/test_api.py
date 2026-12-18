@@ -6,6 +6,7 @@ from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import create_app, db
