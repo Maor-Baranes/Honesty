@@ -1,7 +1,15 @@
+import hashlib
+import html
 import hmac
+import json
+import logging
 import os
 import random
+import secrets
 from datetime import timedelta
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
 
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
