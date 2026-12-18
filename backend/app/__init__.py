@@ -9,16 +9,30 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from dotenv import load_dotenv
+import ipaddress
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 load_dotenv()
 
+def get_client_ip():
+    # Render documents X-Forwarded-For as the client-IP source for apps behind
+    # its Cloudflare/load-balancer edge. The leftmost address is the client.
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    candidate = forwarded.split(",", 1)[0].strip() if forwarded else ""
+    if candidate:
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            pass
+    return get_remote_address()
+
+
 db = SQLAlchemy()
 migrate = Migrate()
 jwt = JWTManager()
 limiter = Limiter(
-    key_func=get_remote_address,
+    key_func=get_client_ip,
     default_limits=["1200 per hour", "20000 per day"],
     storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
     headers_enabled=True,
