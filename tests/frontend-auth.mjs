@@ -4,6 +4,46 @@ import http from "node:http";
 import { chromium } from "playwright";
 
 const html = await readFile(new URL("../Honesty.html", import.meta.url), "utf8");
+
+function relativeLuminance(hex) {
+  const values = hex.replace("#", "").match(/.{2}/g).map(value => parseInt(value, 16) / 255);
+  const channels = values.map(value => value <= 0.04045
+    ? value / 12.92
+    : Math.pow((value + 0.055) / 1.055, 2.4));
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+function contrastRatio(first, second) {
+  const a = relativeLuminance(first), b = relativeLuminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+async function assertAccessiblePalette(page, label) {
+  const palette = await page.evaluate(() => {
+    const styles = getComputedStyle(document.documentElement);
+    return {
+      ink: styles.getPropertyValue("--ink").trim(),
+      bg: styles.getPropertyValue("--bg").trim(),
+      card: styles.getPropertyValue("--card").trim(),
+      mute: styles.getPropertyValue("--mute").trim(),
+      accent: styles.getPropertyValue("--ac").trim(),
+      success: styles.getPropertyValue("--ok").trim(),
+      fire: styles.getPropertyValue("--fire").match(/#[0-9a-f]{6}/gi) || []
+    };
+  });
+  for (const [name, foreground, background] of [
+    ["main text", palette.ink, palette.bg],
+    ["secondary text", palette.mute, palette.card],
+    ["accent text", palette.accent, palette.card],
+    ["success text", palette.success, palette.card],
+  ]) {
+    assert.ok(contrastRatio(foreground, background) >= 4.5,
+      label + " " + name + " contrast is below WCAG AA.");
+  }
+  assert.equal(palette.fire.length, 2, label + " primary button gradient is missing.");
+  for (const stop of palette.fire) {
+    assert.ok(contrastRatio("#ffffff", stop) >= 4.5,
+      label + " primary button text contrast is below WCAG AA.");
+  }
+}
 const server = http.createServer((request, response) => {
   if (request.url === "/" || request.url === "/index.html") {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -166,6 +206,24 @@ try {
   assert.equal(await passwordPage.locator("#currentPassword").inputValue(), "");
   assert.equal(await passwordPage.locator("#newPassword").inputValue(), "");
 
+  const welcomePage = await browser.newPage();
+  await welcomePage.goto(`http://127.0.0.1:${server.address().port}/`);
+  await assertAccessiblePalette(welcomePage, "welcome screen");
+  await welcomePage.keyboard.press("Tab");
+  const focusedControl = await welcomePage.evaluate(() => ({
+    style: getComputedStyle(document.activeElement).outlineStyle,
+    width: parseFloat(getComputedStyle(document.activeElement).outlineWidth)
+  }));
+  assert.equal(focusedControl.style, "solid", "Keyboard focus must be visibly outlined.");
+  assert.ok(focusedControl.width >= 3, "Keyboard focus outline must be at least 3px.");
+  await welcomePage.emulateMedia({ reducedMotion: "reduce" });
+  const reducedMotionDuration = await welcomePage.evaluate(() =>
+    parseFloat(getComputedStyle(document.querySelector("button")).transitionDuration)
+  );
+  assert.ok(reducedMotionDuration <= 0.00002,
+    "Reduced-motion preference must suppress interface transitions.");
+  await welcomePage.close();
+
   // Exercise the real-account chat UI's bounded history loading and incremental send flow.
   const chatPage = await browser.newPage();
   const messageReads = [];
@@ -271,6 +329,11 @@ try {
     "Older history should be fetched with a before_id cursor.");
   assert.equal(messageReads.filter(item => item.after).length,0,
     "No unnecessary polling request should be needed to display the sent message.");
+  await assertAccessiblePalette(chatPage, "real-account chat");
+  assert.equal(await chatPage.locator("#log").getAttribute("role"), "log");
+  assert.equal(await chatPage.locator("#log").getAttribute("aria-live"), "polite");
+  assert.equal(await chatPage.locator("#chatInput").getAttribute("aria-label"), "Message");
+  assert.equal(await chatPage.locator('[data-a="send_msg"]').getAttribute("aria-label"), "Send message");
 
   console.log("Frontend auth, password rotation, account deletion, and chat pagination browser tests passed.");
 } finally {
