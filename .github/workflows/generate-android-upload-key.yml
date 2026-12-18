@@ -1,0 +1,41 @@
+name: Generate Android upload key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Generate private upload keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android-upload-key
+          STORE_PASSWORD="$(openssl rand -base64 36 | tr -d '\n')"
+          keytool -genkeypair -v \
+            -keystore android-upload-key/honesty-upload.jks \
+            -storetype JKS \
+            -storepass "$STORE_PASSWORD" \
+            -keypass "$STORE_PASSWORD" \
+            -alias honesty-upload \
+            -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=Honesty App, OU=Android, O=Honesty, L=Beersheba, ST=South District, C=IL"
+          base64 -w 0 android-upload-key/honesty-upload.jks > android-upload-key/ANDROID_KEYSTORE_BASE64.txt
+          cat > android-upload-key/GITHUB_SECRETS.txt <<EOF
+          ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD
+          ANDROID_KEY_ALIAS=honesty-upload
+          ANDROID_KEY_PASSWORD=$STORE_PASSWORD
+          EOF
+          chmod 600 android-upload-key/*
+      - name: Upload private key package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Honesty-Android-Upload-Key
+          path: android-upload-key/
+          retention-days: 1
+          if-no-files-found: error
