@@ -1,4 +1,5 @@
 import os
+import hashlib
 from datetime import timedelta
 
 from flask import Flask, jsonify, request
@@ -14,6 +15,18 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 load_dotenv()
+
+def get_email_rate_limit_key():
+    # Add a per-account ceiling alongside IP limits, preventing distributed
+    # password guessing and repeated email delivery to one address. Hash the
+    # normalized identifier so limiter storage never contains raw email.
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    if not email:
+        return get_client_ip()
+    digest = hashlib.sha256(email.encode("utf-8")).hexdigest()
+    return "email:" + digest
+
 
 def get_client_ip():
     # Render routes web traffic through Cloudflare. Unlike X-Forwarded-For,
