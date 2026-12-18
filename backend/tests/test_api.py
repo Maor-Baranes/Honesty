@@ -1579,3 +1579,93 @@ def test_admin_endpoints_fail_closed_without_valid_admin_token(client, monkeypat
                        json={"status": "reviewed"}).status_code == 404
     assert client.post("/api/admin/verifications/1", headers=wrong,
                        json={"status": "rejected"}).status_code == 404
+
+
+
+def test_account_deletion_requires_the_current_password(client):
+    user_id, headers = create_user(client, "delete-password@example.com")
+    set_profile(client, headers, "f")
+
+    rejected = client.delete("/api/me", headers=headers, json={
+        "password": "incorrect-password",
+    })
+    assert rejected.status_code == 401
+    assert client.get("/api/me", headers=headers).status_code == 200
+
+    with client.application.app_context():
+        assert db.session.get(User, user_id) is not None
+        assert db.session.get(Profile, user_id) is not None
+
+
+def test_account_deletion_removes_personal_data_and_anonymizes_safety_reports(client):
+    user_id, headers = create_user(client, "delete-owner@example.com")
+    other_id, other = create_user(client, "delete-other@example.com")
+    set_profile(client, headers, "m")
+    set_profile(client, other, "f")
+
+    first_like = client.post("/api/interactions", headers=headers, json={
+        "target_id": other_id, "action": "like",
+    })
+    assert first_like.status_code == 201
+    mutual_like = client.post("/api/interactions", headers=other, json={
+        "target_id": user_id, "action": "like",
+    })
+    assert mutual_like.status_code == 201
+    match_id = mutual_like.get_json()["match"]["id"]
+
+    with client.application.app_context():
+        db.session.add(Message(
+            match_id=match_id, sender_id=user_id, body="Private conversation",
+        ))
+        db.session.add(MatchOutcome(
+            match_id=match_id, user_id=user_id, outcome="met",
+        ))
+        db.session.add(ProfileImpression(viewer_id=user_id, profile_id=other_id))
+        db.session.add(Block(blocker_id=user_id, blocked_id=other_id))
+        db.session.add(VerificationRequest(
+            user_id=user_id, method="Live Selfie Liveness Check",
+        ))
+        db.session.add(EmailVerification(user_id=user_id, verified_at=utcnow()))
+        db.session.add(EmailActionToken(
+            user_id=user_id, purpose="verify", token_hash="a" * 64,
+            expires_at=utcnow() + timedelta(hours=1),
+        ))
+        # Preserve the moderation record, but remove both identities and its
+        # conversation reference when either participant deletes their account.
+        db.session.add(Report(
+            reporter_id=user_id, reported_user_id=other_id, match_id=match_id,
+            reason="Harassment", description="Private report description",
+        ))
+        db.session.commit()
+
+    deleted = client.delete("/api/me", headers=headers, json={
+        "password": "correct-horse-battery",
+    })
+    assert deleted.status_code == 200
+    assert deleted.get_json()["status"] == "deleted"
+    assert client.get("/api/me", headers=headers).status_code == 401
+
+    with client.application.app_context():
+        assert db.session.get(User, user_id) is None
+        assert db.session.get(Profile, user_id) is None
+        assert Message.query.filter_by(match_id=match_id).count() == 0
+        assert MatchOutcome.query.filter_by(match_id=match_id).count() == 0
+        assert Match.query.filter_by(id=match_id).count() == 0
+        assert Swipe.query.filter(or_(
+            Swipe.from_user_id == user_id, Swipe.to_user_id == user_id,
+        )).count() == 0
+        assert ProfileImpression.query.filter(or_(
+            ProfileImpression.viewer_id == user_id,
+            ProfileImpression.profile_id == user_id,
+        )).count() == 0
+        assert Block.query.filter(or_(
+            Block.blocker_id == user_id, Block.blocked_id == user_id,
+        )).count() == 0
+        assert VerificationRequest.query.filter_by(user_id=user_id).count() == 0
+        assert EmailVerification.query.filter_by(user_id=user_id).count() == 0
+        assert EmailActionToken.query.filter_by(user_id=user_id).count() == 0
+        report = Report.query.filter_by(reason="Harassment").one()
+        assert report.reporter_id is None
+        assert report.reported_user_id is None
+        assert report.match_id is None
+        assert report.description == "Private report description"
