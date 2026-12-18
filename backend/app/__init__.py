@@ -15,6 +15,16 @@ from sqlalchemy.exc import SQLAlchemyError
 
 load_dotenv()
 
+def get_email_rate_limit_key():
+    # Per-account rate-limit key for authentication and email actions.
+    # Hash normalized email so raw identifiers are not stored by the limiter.
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    if not email:
+        return get_client_ip()
+    return "email:" + hashlib.sha256(email.encode("utf-8")).hexdigest()
+
+
 def get_client_ip():
     # Render routes web traffic through Cloudflare. Unlike X-Forwarded-For,
     # which can preserve caller-supplied values, CF-Connecting-IP is set by
