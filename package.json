@@ -2,13 +2,14 @@
   "name": "honesty-test-app",
   "version": "1.0.0",
   "private": true,
-  "description": "Standalone Honesty dating-app demo for GitHub Pages, HTML and Android APK.",
+  "description": "Honesty dating app for GitHub Pages and Android.",
   "scripts": {
     "prepare:web": "node scripts/prepare-web.mjs",
+    "generate:icons": "node scripts/generate-app-icons.mjs",
     "check:frontend": "node scripts/check-inline-js.mjs",
-    "android:add": "npm run prepare:web && cap add android",
-    "android:sync": "npm run prepare:web && cap sync android",
-    "android:build": "npm run android:sync && cd android && gradlew.bat assembleDebug",
+    "android:add": "npm run prepare:web && npx cap add android && npm run generate:icons",
+    "android:sync": "npm run prepare:web && npm run generate:icons && npx cap sync android",
+    "android:build": "npm run android:sync && cd android && gradlew.bat assembleDebug bundleRelease",
     "test:frontend": "node tests/frontend-auth.mjs"
   },
   "dependencies": {

@@ -37,6 +37,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Generate app icons
+        run: npm run generate:icons
       - name: Check frontend JavaScript
         run: npm run check:frontend
       - name: Install browser test runner
@@ -96,16 +98,24 @@ jobs:
         run: npm run prepare:web
       - name: Generate Android project
         run: npx cap add android
+      - name: Generate Android launcher icons
+        run: npm run generate:icons
       - name: Sync app into Android project
         run: npx cap sync android
       - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug bundleRelease
       - name: Save APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Honesty-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 90
+      - name: Save Android App Bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Honesty-Android-AAB-unsigned
+          path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 90
       - name: Publish APK download
         uses: softprops/action-gh-release@v2

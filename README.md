@@ -5,7 +5,7 @@ Honesty has two ways to run:
 - **Live-account mode:** [GitHub Pages](https://maor-baranes.github.io/Honesty/) connects to the configured Flask API for shared accounts, discovery, incoming likes, matches and chat.
 - **Local demo mode:** the same site and standalone [Honesty.html](./Honesty.html) can run with local demo profiles and device-local data.
 
-The Android APK is built from the same frontend and published in [Releases](https://github.com/Maor-Baranes/Honesty/releases).
+The Android tester APK is built from the same frontend and published in [Releases](https://github.com/Maor-Baranes/Honesty/releases). GitHub Actions also builds an Android App Bundle (AAB) artifact for release preparation.
 
 ## Implemented product mechanics
 
@@ -36,4 +36,6 @@ This is a beta, not a production-ready dating service.
 - Backend: see [backend/README.md](./backend/README.md).
 - Frontend syntax check: `npm run check:frontend`.
 - Backend tests run in GitHub Actions.
-- GitHub Actions also deploys GitHub Pages and builds the Android tester APK.
+- GitHub Actions deploys GitHub Pages, builds the Android tester APK, and produces an Android App Bundle artifact.
+- Android adaptive and legacy launcher icons plus web/PWA icons are generated consistently from `scripts/generate-app-icons.mjs`.
+- The CI AAB is unsigned until a permanent Play upload key is configured; it is a release-build artifact, not yet a Play-uploadable signed bundle.
