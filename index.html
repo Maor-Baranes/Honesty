@@ -2064,7 +2064,7 @@
         ['You', rates.you_rate, null]
       ];
       const poolStatus = apiBalance.status === 'balanced'
-        ? `Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. ${apiBalance.your_profile_in_cohort ? 'Your profile is in the balanced cohort.' : 'Your profile is waiting outside the equal-sized cohort; you can still browse.'}`
+        ? `Balanced discovery pool: ${apiBalance.discoverable_female} women and ${apiBalance.discoverable_male} men. ${apiBalance.your_profile_in_cohort ? 'Your profile is in the balanced cohort.' : 'Your profile is waiting outside the equal-sized cohort. Discovery opens when the cohorts balance.'}`
         : 'The discovery pool is waiting for the smaller side to grow. Profiles are not exposed until equal numbers are available.';
       bodyHtml += `<div class="rule-banner">${poolStatus}<br><strong>Average likes per 100 decisions</strong> (each user's individual rate):<div class="activity-grid" style="margin-top:8px">${meters.map(([label, value, count]) => `<div><small>${label}${count == null ? '' : ' · n=' + count}</small><b>${showRate(value)}</b></div>`).join('')}</div></div>`;
     }
