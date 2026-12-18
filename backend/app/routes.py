@@ -345,6 +345,7 @@ def serialize_profile(profile):
         "photo_urls": profile.photo_urls or [],
         "preferences": profile.preferences or {},
         "details": details,
+        "is_visible": profile.is_visible,
         "verification_status": verification_status,
     }
 
