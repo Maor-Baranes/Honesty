@@ -253,6 +253,10 @@ try {
     "Opening a conversation should load only the latest 100 messages.");
   await chatPage.getByRole("button", {name:"Load older messages"}).click();
   await chatPage.waitForFunction(() => document.querySelectorAll("#log .msg").length === 200);
+  assert.equal(await chatPage.locator("#log .msg").first().innerText(),"Message 6",
+    "Older messages must be prepended in chronological order.");
+  assert.equal(await chatPage.locator("#log .msg").last().innerText(),"Message 205",
+    "The newest loaded message must remain at the end of the conversation.");
   assert.equal(await chatPage.locator("#log").getByText("Message 6",{exact:true}).count(),1);
   assert.equal(await chatPage.locator("#log").getByText("Message 205",{exact:true}).count(),1);
   await chatPage.locator("#chatInput").fill("Browser sent message");
