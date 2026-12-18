@@ -84,6 +84,39 @@ def test_mutual_like_counts_as_one_interest(client):
     assert len(matches) == 1
 
 
+def test_full_profile_rejects_new_likes_but_still_accepts_passes(client):
+    viewer_id, viewer = create_user(client, "full-target-viewer@example.com")
+    liker_id, liker = create_user(client, "full-target-liker@example.com")
+    senders = [create_user(client, f"full-target-sender-{i}@example.com")
+               for i in range(5)]
+    females = [create_user(client, f"full-target-filler-{i}@example.com")
+               for i in range(6)]
+    target_id, target = create_user(client, "full-target@example.com")
+    set_profile(client, viewer, "m")
+    set_profile(client, liker, "m")
+    for _, sender in senders:
+        set_profile(client, sender, "m")
+    for _, female in females:
+        set_profile(client, female, "f")
+    set_profile(client, target, "f")
+
+    # The viewer saw the target while there was still room.
+    assert client.post(f"/api/discover/{target_id}/view",
+                       headers=viewer, json={}).status_code == 201
+    for sender_id, sender in senders:
+        response = client.post("/api/interactions", headers=sender,
+                               json={"target_id": target_id, "action": "like"})
+        assert response.status_code == 201
+    assert client.get("/api/me", headers=target).get_json()["incoming_interests"] == 5
+
+    blocked_like = client.post("/api/interactions", headers=liker,
+                               json={"target_id": target_id, "action": "like"})
+    assert blocked_like.status_code == 409
+    allowed_pass = client.post("/api/interactions", headers=viewer,
+                               json={"target_id": target_id, "action": "pass"})
+    assert allowed_pass.status_code == 201
+
+
 def test_five_interest_cap_blocks_sixth_incoming_like(client):
     target_id, target = create_user(client, "target@example.com")
     actors = [
