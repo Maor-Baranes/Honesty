@@ -69,13 +69,23 @@ def create_app(test_config=None):
     from . import models  # noqa: F401
 
     @jwt.token_in_blocklist_loader
-    def reject_deleted_accounts(jwt_header, jwt_payload):
+    def reject_invalid_user_tokens(jwt_header, jwt_payload):
+        import hashlib
+        import hmac
         from .models import Profile, User
         try:
             user_id = int(jwt_payload.get("sub"))
         except (TypeError, ValueError):
             return True
-        if db.session.get(User, user_id) is None:
+        user = db.session.get(User, user_id)
+        if user is None:
+            return True
+        # Tokens are bound to the current password hash via a server-keyed
+        # digest. Password change/reset therefore revokes every prior session
+        # without storing a second credential or exposing the password hash.
+        secret = str(app.config["JWT_SECRET_KEY"]).encode("utf-8")
+        expected = hmac.new(secret, user.password_hash.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(str(jwt_payload.get("pwdv", "")), expected):
             return True
         profile = db.session.get(Profile, user_id)
         return bool((profile.details or {}).get("_moderation_suspended")) if profile else False
