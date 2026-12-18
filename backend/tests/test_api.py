@@ -1889,3 +1889,39 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
     with app.app_context():
         db.session.remove()
         db.drop_all()
+
+
+def test_verification_request_rate_limit_is_per_account_across_rotating_ips():
+    app = create_app({
+        "TESTING": True,
+        "RATELIMIT_ENABLED": True,
+        "RATELIMIT_STORAGE_URI": "memory://",
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "EMAIL_VERIFICATION_REQUIRED": False,
+    })
+    with app.app_context():
+        db.create_all()
+    client = app.test_client()
+    _, headers = create_user(client, "verification-limit@example.com")
+
+    for index in range(3):
+        response = client.post(
+            "/api/verification/request",
+            headers=headers,
+            json={"method": "Live Selfie Liveness Check"},
+            environ_base={"REMOTE_ADDR": f"192.0.2.{index + 1}"},
+        )
+        assert response.status_code in (200, 201)
+
+    blocked = client.post(
+        "/api/verification/request",
+        headers=headers,
+        json={"method": "Live Selfie Liveness Check"},
+        environ_base={"REMOTE_ADDR": "198.51.100.77"},
+    )
+    assert blocked.status_code == 429
+    with app.app_context():
+        db.session.remove()
+        db.drop_all()
