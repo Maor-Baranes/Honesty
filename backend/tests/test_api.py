@@ -1632,10 +1632,16 @@ def test_account_deletion_removes_personal_data_and_anonymizes_safety_reports(cl
         ))
         # Preserve the moderation record, but remove both identities and its
         # conversation reference when either participant deletes their account.
-        db.session.add(Report(
-            reporter_id=user_id, reported_user_id=other_id, match_id=match_id,
-            reason="Harassment", description="Private report description",
-        ))
+        db.session.add_all([
+            Report(
+                reporter_id=user_id, reported_user_id=other_id, match_id=match_id,
+                reason="Harassment", description="Report filed by deleted user",
+            ),
+            Report(
+                reporter_id=other_id, reported_user_id=user_id, match_id=match_id,
+                reason="Threat", description="Report about deleted user",
+            ),
+        ])
         db.session.commit()
 
     deleted = client.delete("/api/me", headers=headers, json={
@@ -1664,8 +1670,14 @@ def test_account_deletion_removes_personal_data_and_anonymizes_safety_reports(cl
         assert VerificationRequest.query.filter_by(user_id=user_id).count() == 0
         assert EmailVerification.query.filter_by(user_id=user_id).count() == 0
         assert EmailActionToken.query.filter_by(user_id=user_id).count() == 0
-        report = Report.query.filter_by(reason="Harassment").one()
-        assert report.reporter_id is None
-        assert report.reported_user_id is None
-        assert report.match_id is None
-        assert report.description == "Private report description"
+        filed_by_deleted_user = Report.query.filter_by(reason="Harassment").one()
+        assert filed_by_deleted_user.reporter_id is None
+        assert filed_by_deleted_user.reported_user_id == other_id
+        assert filed_by_deleted_user.match_id is None
+        assert filed_by_deleted_user.description == "Report filed by deleted user"
+
+        about_deleted_user = Report.query.filter_by(reason="Threat").one()
+        assert about_deleted_user.reporter_id == other_id
+        assert about_deleted_user.reported_user_id is None
+        assert about_deleted_user.match_id is None
+        assert about_deleted_user.description == "Report about deleted user"
