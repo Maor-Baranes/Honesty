@@ -54,7 +54,61 @@ try {
   assert.equal(await page.locator("#apiPassword").inputValue(), "",
     "Returning to login must not restore the previous password.");
 
-  console.log("Frontend auth browser test passed.");
+  // Exercise the complete account-deletion journey against a mocked API.
+  const deletionPage = await browser.newPage();
+  let deletionPayload;
+  let deletionCalls = 0;
+  deletionPage.on("dialog", async (dialog) => {
+    if (dialog.type() === "confirm") await dialog.accept();
+    else if (dialog.type() === "prompt") await dialog.accept("correct-current-password");
+    else await dialog.dismiss();
+  });
+  await deletionPage.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const pathname = url.pathname.replace(/^\\/api/, "");
+    if (pathname === "/auth/login" && request.method() === "POST") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({access_token:"browser-test-token"})});
+    } else if (pathname === "/me" && request.method() === "GET") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+        user_id:42,email:"delete-browser-test@example.com",incoming_interests:0,interest_limit:5,
+        profile:{id:42,name:"Browser Test",age:28,bio:"",city:"Be'er Sheva",country:"Israel",
+          photo_urls:[],details:{sex:"f"},is_visible:true,preferences:{}}
+      })});
+    } else if (pathname === "/discover") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({profiles:[],balance:null})});
+    } else if (pathname === "/matches") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({matches:[]})});
+    } else if (pathname === "/likes/incoming") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({likes:[]})});
+    } else if (pathname === "/blocks") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({blocked:[]})});
+    } else if (pathname === "/matches/history") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({history:[]})});
+    } else if (pathname === "/me" && request.method() === "DELETE") {
+      deletionCalls++;
+      deletionPayload = request.postDataJSON();
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({status:"deleted"})});
+    } else {
+      await route.fulfill({status:404,contentType:"application/json",body:JSON.stringify({error:"Unexpected test API request: "+request.method()+" "+pathname})});
+    }
+  });
+  await deletionPage.goto(`http://127.0.0.1:${server.address().port}/`);
+  await deletionPage.getByRole("button", {name:"Use a real account"}).click();
+  await deletionPage.locator("#apiEmail").fill("delete-browser-test@example.com");
+  await deletionPage.locator("#apiPassword").fill("correct-current-password");
+  await deletionPage.getByRole("button", {name:"Log in"}).click();
+  await deletionPage.locator('[data-tab="me"]').click();
+  await deletionPage.getByRole("button", {name:"Delete account"}).click();
+  await deletionPage.locator("#apiEmail").waitFor();
+  assert.equal(deletionCalls, 1, "Account deletion must call the authenticated DELETE /me endpoint exactly once.");
+  assert.deepEqual(deletionPayload, {password:"correct-current-password"});
+  assert.equal(await deletionPage.evaluate(() => localStorage.getItem("honesty_api_token_v1")), null,
+    "Successful account deletion must clear the saved authentication token.");
+  assert.equal(await deletionPage.locator("#apiEmail").count(), 1,
+    "Successful account deletion must return the user to the login screen.");
+
+  console.log("Frontend auth and account-deletion browser tests passed.");
 } finally {
   if (browser) await browser.close();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
