@@ -10,18 +10,18 @@ const patch = async (path, replacements) => {
 };
 
 await patch('android/variables.gradle', [
-  [/compileSdkVersion\s*=\s*35\b/, 'compileSdkVersion = 36', 'compile SDK 36'],
-  [/targetSdkVersion\s*=\s*35\b/, 'targetSdkVersion = 36', 'target SDK 36'],
+  [/compileSdkVersion\s*=\s*(?:35|36)\b/, 'compileSdkVersion = 36', 'compile SDK 36'],
+  [/targetSdkVersion\s*=\s*(?:35|36)\b/, 'targetSdkVersion = 36', 'target SDK 36'],
 ]);
 await patch('android/build.gradle', [
-  [/classpath\s+'com\.android\.tools\.build:gradle:8\.7\.2'/, "classpath 'com.android.tools.build:gradle:8.10.1'", 'Android Gradle Plugin 8.10.1'],
+  [/classpath\s+'com\.android\.tools\.build:gradle:(?:8\.7\.2|8\.10\.1)'/, "classpath 'com.android.tools.build:gradle:8.10.1'", 'Android Gradle Plugin 8.10.1'],
 ]);
 await patch('android/gradle/wrapper/gradle-wrapper.properties', [
   [/gradle-8\.11\.1-all\.zip/, 'gradle-8.11.1-all.zip', 'Gradle 8.11.1 compatibility'],
 ]);
 await patch('android/app/build.gradle', [
-  [/versionCode\s+1\b/, "versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE') ?: '1')", 'monotonic Android version code'],
-  [/versionName\s+"1\.0"/, 'versionName "1.0.0"', 'Android version name'],
+  [/versionCode\s+(?:1|Integer\.parseInt\(System\.getenv\('ANDROID_VERSION_CODE'\)\s*\?:\s*'1'\))/, "versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE') ?: '1')", 'monotonic Android version code'],
+  [/versionName\s+"(?:1\.0|1\.0\.0)"/, 'versionName "1.0.0"', 'Android version name'],
 ]);
 
 const names = [
@@ -57,28 +57,31 @@ if (
   throw new Error('Unexpected Capacitor Android Gradle template; refusing to patch an unknown build file.');
 }
 if (gradle.includes('honestySigningEnabled')) {
-  throw new Error('Android signing configuration was already injected.');
+  if (!gradle.includes('signingConfig signingConfigs.release')) {
+    throw new Error('Existing Android signing setup is incomplete; refusing to overwrite it.');
+  }
+} else {
+  gradle = gradle.replace(
+    /android\s*\{/,
+    "def honestySigningEnabled = true\n" +
+    "def honestyStorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')\n" +
+    "def honestyKeyAlias = System.getenv('ANDROID_KEY_ALIAS')\n" +
+    "def honestyKeyPassword = System.getenv('ANDROID_KEY_PASSWORD')\n\n" +
+    "android {\n" +
+    "    signingConfigs {\n" +
+    "        release {\n" +
+    "            storeFile file('upload-key.jks')\n" +
+    "            storePassword honestyStorePassword\n" +
+    "            keyAlias honestyKeyAlias\n" +
+    "            keyPassword honestyKeyPassword\n" +
+    "        }\n" +
+    "    }"
+  );
+  gradle = gradle.replace(
+    /(buildTypes\s*\{\s*release\s*\{)/,
+    "$1\n            signingConfig signingConfigs.release"
+  );
+  await writeFile('android/app/build.gradle', gradle);
 }
-gradle = gradle.replace(
-  /android\s*\{/,
-  "def honestySigningEnabled = true\n" +
-  "def honestyStorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')\n" +
-  "def honestyKeyAlias = System.getenv('ANDROID_KEY_ALIAS')\n" +
-  "def honestyKeyPassword = System.getenv('ANDROID_KEY_PASSWORD')\n\n" +
-  "android {\n" +
-  "    signingConfigs {\n" +
-  "        release {\n" +
-  "            storeFile file('upload-key.jks')\n" +
-  "            storePassword honestyStorePassword\n" +
-  "            keyAlias honestyKeyAlias\n" +
-  "            keyPassword honestyKeyPassword\n" +
-  "        }\n" +
-  "    }"
-);
-gradle = gradle.replace(
-  /(buildTypes\s*\{\s*release\s*\{)/,
-  "$1\n            signingConfig signingConfigs.release"
-);
-await writeFile('android/app/build.gradle', gradle);
 if (outputFile) await appendFile(outputFile, 'signed=true\n');
 console.log('Android 16 release configuration and upload-key signing are ready. The keystore remains outside version control.');
