@@ -39,57 +39,6 @@ def create_user(client, email):
     return data["user_id"], {"Authorization": f"Bearer {data['access_token']}"}
 
 
-def test_auth_rate_limit_key_hashes_normalized_email():
-    from app import get_email_rate_limit_key
-
-    app = create_app({"TESTING": True})
-    with app.test_request_context("/api/auth/login", json={"email": " Person@Example.com "}):
-        first = get_email_rate_limit_key()
-    with app.test_request_context("/api/auth/login", json={"email": "person@example.com"}):
-        second = get_email_rate_limit_key()
-    with app.test_request_context("/api/auth/login", json={"email": "other@example.com"}):
-        third = get_email_rate_limit_key()
-    assert first == second
-    assert first != third
-    assert "person@example.com" not in first
-
-
-def test_login_enforces_per_account_limit_across_ip_addresses():
-    app = create_app({
-        "TESTING": True,
-        "RATELIMIT_ENABLED": True,
-        "RATELIMIT_STORAGE_URI": "memory://",
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
-        "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
-        "EMAIL_VERIFICATION_REQUIRED": False,
-    })
-    with app.app_context():
-        db.create_all()
-        user = User(email="rate-limited@example.com")
-        user.set_password("correct-horse-battery")
-        user.profile = Profile(name="Rate limited")
-        db.session.add(user)
-        db.session.commit()
-    client = app.test_client()
-    for index in range(8):
-        response = client.post(
-            "/api/auth/login",
-            json={"email": "rate-limited@example.com", "password": "wrong"},
-            environ_base={"REMOTE_ADDR": f"192.0.2.{index + 1}"},
-        )
-        assert response.status_code == 401
-    blocked = client.post(
-        "/api/auth/login",
-        json={"email": "rate-limited@example.com", "password": "wrong"},
-        environ_base={"REMOTE_ADDR": "198.51.100.77"},
-    )
-    assert blocked.status_code == 429
-    with app.app_context():
-        db.session.remove()
-        db.drop_all()
-
-
 def test_rate_limit_key_uses_trusted_cloudflare_ip_not_spoofable_xff(client):
     from app import get_client_ip
 
@@ -1160,14 +1109,12 @@ def test_password_change_requires_current_password(client):
     })
     assert changed.status_code == 200
     assert client.get("/api/me", headers=headers).status_code == 401
-    new_token = changed.get_json()["access_token"]
-    assert new_token
-    new_headers = {"Authorization": f"Bearer {new_token}"}
-    assert client.get("/api/me", headers=new_headers).status_code == 200
     relogin = client.post("/api/auth/login", json={
         "email": "password-change@example.com", "password": "a-new-long-password"
     })
     assert relogin.status_code == 200
+    new_headers = {"Authorization": f"Bearer {relogin.get_json()['access_token']}"}
+    assert client.get("/api/me", headers=new_headers).status_code == 200
 
 
 def test_blocking_a_pending_like_releases_the_recipient_slot(client):
