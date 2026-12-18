@@ -44,7 +44,7 @@ def is_safe_profile_photo(value):
     if not raw:
         return False
     if header == "data:image/jpeg;base64":
-        return raw.startswith(b"\xff\\xd8\xff")
+        return raw.startswith(b"\xff\xd8\xff")
     if header == "data:image/png;base64":
         return raw.startswith(b"\x89PNG\r\n\x1a\n")
     return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
