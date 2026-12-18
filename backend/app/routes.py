@@ -1870,11 +1870,53 @@ def get_messages(match_id):
         return jsonify({"error": "Match not found."}), 404
     if match.ended_at:
         return jsonify({"error": "This conversation has expired."}), 410
-    messages = Message.query.filter_by(match_id=match.id).order_by(Message.created_at.asc()).all()
-    return jsonify({"messages": [{
-        "id": m.id, "sender_id": m.sender_id, "body": m.body,
-        "created_at": as_utc(m.created_at).isoformat()
-    } for m in messages]})
+    try:
+        limit = int(request.args.get("limit", 100))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Message limit must be an integer."}), 400
+    if not 1 <= limit <= 200:
+        return jsonify({"error": "Message limit must be between 1 and 200."}), 400
+
+    before_raw = request.args.get("before_id")
+    after_raw = request.args.get("after_id")
+    if before_raw is not None and after_raw is not None:
+        return jsonify({"error": "Use before_id or after_id, not both."}), 400
+    cursor = None
+    if before_raw is not None or after_raw is not None:
+        try:
+            cursor = int(before_raw if before_raw is not None else after_raw)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Message cursor must be an integer."}), 400
+        if cursor < 1:
+            return jsonify({"error": "Message cursor must be positive."}), 400
+
+    query = Message.query.filter_by(match_id=match.id)
+    if before_raw is not None:
+        rows = query.filter(Message.id < cursor).order_by(
+            Message.id.desc()
+        ).limit(limit + 1).all()
+        has_more = len(rows) > limit
+        messages = list(reversed(rows[:limit]))
+    elif after_raw is not None:
+        rows = query.filter(Message.id > cursor).order_by(
+            Message.id.asc()
+        ).limit(limit + 1).all()
+        has_more = len(rows) > limit
+        messages = rows[:limit]
+    else:
+        rows = query.order_by(Message.id.desc()).limit(limit + 1).all()
+        has_more = len(rows) > limit
+        messages = list(reversed(rows[:limit]))
+
+    return jsonify({
+        "messages": [{
+            "id": m.id, "sender_id": m.sender_id, "body": m.body,
+            "created_at": as_utc(m.created_at).isoformat()
+        } for m in messages],
+        "has_more": has_more,
+        "oldest_message_id": messages[0].id if messages else None,
+        "newest_message_id": messages[-1].id if messages else None,
+    })
 
 
 @api.post("/matches/<int:match_id>/messages")

@@ -1925,3 +1925,65 @@ def test_verification_request_rate_limit_is_per_account_across_rotating_ips():
     with app.app_context():
         db.session.remove()
         db.drop_all()
+
+
+def test_message_history_uses_bounded_cursor_pagination(client):
+    first_id, first = create_user(client, "pagination-first@example.com")
+    second_id, second = create_user(client, "pagination-second@example.com")
+    set_profile(client, first, "m")
+    set_profile(client, second, "f")
+    client.post("/api/interactions", headers=first, json={
+        "target_id": second_id, "action": "like",
+    })
+    matched = client.post("/api/interactions", headers=second, json={
+        "target_id": first_id, "action": "like",
+    })
+    assert matched.status_code == 201
+    match_id = matched.get_json()["match"]["id"]
+
+    with client.application.app_context():
+        db.session.add_all([
+            Message(match_id=match_id, sender_id=first_id, body=f"Message {index}")
+            for index in range(205)
+        ])
+        db.session.commit()
+        message_ids = [
+            row[0] for row in db.session.query(Message.id)
+            .filter_by(match_id=match_id).order_by(Message.id.asc()).all()
+        ]
+
+    latest = client.get(f"/api/matches/{match_id}/messages", headers=first)
+    assert latest.status_code == 200
+    latest_data = latest.get_json()
+    assert [message["id"] for message in latest_data["messages"]] == message_ids[-100:]
+    assert latest_data["has_more"] is True
+    assert latest_data["oldest_message_id"] == message_ids[-100]
+    assert latest_data["newest_message_id"] == message_ids[-1]
+
+    older = client.get(
+        f"/api/matches/{match_id}/messages?before_id={message_ids[-100]}",
+        headers=first,
+    ).get_json()
+    assert [message["id"] for message in older["messages"]] == message_ids[-200:-100]
+    assert older["has_more"] is True
+
+    oldest = client.get(
+        f"/api/matches/{match_id}/messages?before_id={message_ids[-200]}",
+        headers=first,
+    ).get_json()
+    assert [message["id"] for message in oldest["messages"]] == message_ids[:5]
+    assert oldest["has_more"] is False
+
+    newer = client.get(
+        f"/api/matches/{match_id}/messages?after_id={message_ids[-6]}",
+        headers=second,
+    ).get_json()
+    assert [message["id"] for message in newer["messages"]] == message_ids[-5:]
+    assert newer["has_more"] is False
+
+    assert client.get(
+        f"/api/matches/{match_id}/messages?limit=201", headers=first
+    ).status_code == 400
+    assert client.get(
+        f"/api/matches/{match_id}/messages?before_id=1&after_id=2", headers=first
+    ).status_code == 400
