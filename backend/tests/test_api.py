@@ -545,6 +545,12 @@ def test_unblock_allows_a_clean_new_match_without_restoring_old_messages(client)
     old_match_id = first.get_json()["match"]["id"]
     assert client.post(f"/api/matches/{old_match_id}/messages", headers=a,
                        json={"body": "Old conversation"}).status_code == 201
+    with client.application.app_context():
+        old_match = db.session.get(Match, old_match_id)
+        old_match.last_message_at = utcnow() - timedelta(hours=49)
+        db.session.commit()
+    assert client.get("/api/matches", headers=a).get_json()["matches"] == []
+    assert client.get(f"/api/matches/{old_match_id}/messages", headers=a).status_code == 410
     assert client.post(f"/api/users/{b_id}/block", headers=a, json={}).status_code == 200
     assert client.delete(f"/api/users/{b_id}/block", headers=a).status_code == 200
     assert client.post("/api/interactions", headers=a,
