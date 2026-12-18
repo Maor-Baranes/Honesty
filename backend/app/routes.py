@@ -828,6 +828,20 @@ def update_profile():
         # Once activated, sex is immutable even if a client omits the field.
         if existing_sex:
             details["sex"] = existing_sex
+        for field in ("firstConv", "genConv"):
+            matrix = details.get(field) or {}
+            allowed_topics = {"sexual", "sarcasm", "serious"}
+            if not isinstance(matrix, dict) or any(
+                key not in allowed_topics or value not in ("Prefer", "Avoid")
+                for key, value in matrix.items()
+            ):
+                return jsonify({
+                    "error": f"{field} must contain only supported topics with Prefer/Avoid values."
+                }), 400
+            details[field] = {
+                key: matrix.get(key, "Prefer")
+                for key in ("sexual", "sarcasm", "serious")
+            }
         for field in ("mine", "flaws", "red", "green"):
             values = details.get(field, [])
             if not isinstance(values, list) or len(values) > 40 or any(
