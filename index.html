@@ -18,12 +18,12 @@
     --card: #ffffff;
     --card-elev: #f5e9da;
     --ink: #34291f;
-    --mute: #817466;
+    --mute: #6e6255;
     --line: #eadfd1;
-    --ac: #f06400;
-    --ok: #27856e;
+    --ac: #a94d17;
+    --ok: #216b59;
     --bad: #b93820;
-    --fire: linear-gradient(135deg, #ff8a00, #ed4b00);
+    --fire: linear-gradient(135deg, #c14d00, #a63f00);
     color-scheme: light;
   }
 
@@ -638,11 +638,31 @@
   .card { box-shadow: 0 12px 30px rgba(83,55,30,.11); border-color: #eadcc9; }
   .mode-bar button.on, .chips button.on { color: #fff; }
   .rules-pill { background: #fff; border-color: #edcfad; color: #a94d17; }
-  input, select, textarea { background: #fff; border-color: #e7d8c5; }
-  input:focus, select:focus, textarea:focus { outline: 2px solid rgba(214,106,36,.24); border-color: var(--ac); }
+  input, select, textarea { background: #fff; border-color: #9d8b75; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid #5c321e;
+    outline-offset: 2px;
+    border-color: var(--ac);
+  }
+  button:focus-visible, a:focus-visible {
+    outline: 3px solid #5c321e;
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  @media (forced-colors: active) {
+    button, input, select, textarea, a { border: 1px solid ButtonText; }
+    :focus-visible { outline: 3px solid Highlight; outline-offset: 3px; }
+  }
   .activity-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
   .activity-grid > div { min-width:0; padding:9px 6px; border-radius:14px; background:#fbf1e5; }
-  .activity-grid small { display:block; font-size:11px; white-space:nowrap; }
+  .activity-grid small { display:block; font-size:12px; white-space:normal; }
   .activity-grid b { display:block; font:25px 'Anton',Impact,sans-serif; color:var(--ac); }
 </style>
 </head>
@@ -2036,7 +2056,7 @@
         ${apiMode && apiChatHasOlder[activeChatId] ? `
           <button type="button" class="ghost" style="width:auto;margin:8px auto" data-a="load_older_messages">Load older messages</button>
         ` : ''}
-        <div id="log">
+        <div id="log" role="log" aria-label="Conversation messages" aria-live="polite" aria-relevant="additions text">
           ${chatMsgs.length === 0 ? `<p style="text-align:center"><small>Say hello to ${esc(other.name)}. Remember their preferences: ${CONV_TOPICS.map(t => `${t.label} (${esc((other.firstConv || {})[t.key] || 'Prefer')})`).join(', ')}.</small></p>` : ''}
           ${chatMsgs.map(msg => `<div class="msg ${msg.from === state.uid ? 'mine' : ''}">${esc(msg.text)}</div>`).join('')}
         </div>
