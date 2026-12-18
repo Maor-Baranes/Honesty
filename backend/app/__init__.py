@@ -90,6 +90,10 @@ def validate_production_config(config, environ=None):
             raise RuntimeError(
                 "DATABASE_URL must point to PostgreSQL on Render; SQLite is not persistent."
             )
+        if environ.get("ENABLE_UNSAFE_EMAIL_LOGIN", "").strip().lower() == "true":
+            raise RuntimeError(
+                "ENABLE_UNSAFE_EMAIL_LOGIN is forbidden on Render; passwordless email login is unsafe."
+            )
     return True
 
 
