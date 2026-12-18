@@ -391,7 +391,20 @@ def send_transactional_email(recipient, subject, html_content, text_content):
         with urlopen(req, timeout=12) as response:
             if response.status not in (200, 201, 202):
                 raise RuntimeError("Email provider rejected the message.")
-    except (HTTPError, URLError, TimeoutError) as exc:
+    except HTTPError as exc:
+        # Brevo's response body contains the actionable rejection reason
+        # (for example, an unverified sender or invalid API key). Never log
+        # request headers or the API key.
+        try:
+            provider_error = exc.read().decode("utf-8", errors="replace")[:2000]
+        except Exception:
+            provider_error = ""
+        current_app.logger.warning(
+            "Brevo email delivery failed (HTTP %s): %s",
+            exc.code, provider_error or exc.reason,
+        )
+        raise RuntimeError("Email delivery failed. Please try again.") from exc
+    except (URLError, TimeoutError) as exc:
         current_app.logger.warning("Brevo email delivery failed: %s", exc)
         raise RuntimeError("Email delivery failed. Please try again.") from exc
 
