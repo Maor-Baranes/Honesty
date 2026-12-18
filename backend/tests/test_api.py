@@ -42,7 +42,7 @@ def test_render_configuration_rejects_development_secrets():
         validate_production_config(invalid, render_env)
 
     unsafe_render_env = dict(render_env, ENABLE_UNSAFE_EMAIL_LOGIN="true")
-    with pytest.raises(RuntimeError, match="unsafe email login"):
+    with pytest.raises(RuntimeError, match="passwordless email login"):
         validate_production_config(config, unsafe_render_env)
 
 
