@@ -329,15 +329,15 @@ def test_search_preferences_are_private_across_all_public_profile_surfaces(clien
     _, extra_male = create_user(client, "privacy-extra-male@example.com")
 
     private_preferences = {
-        "minAge": 31, "maxAge": 39, "maxKm": 17,
+        "minAge": 21, "maxAge": 39, "maxKm": 17,
         "mode": "compat", "mustHave": ["Directness", "No smoking"],
     }
-    set_profile(client, viewer, "m", preferences=private_preferences)
-    set_profile(client, candidate, "f", preferences=private_preferences)
-    set_profile(client, liker, "f", preferences=private_preferences)
-    set_profile(client, partner, "f", preferences=private_preferences)
-    set_profile(client, blocked, "m", preferences=private_preferences)
-    set_profile(client, extra_male, "m", preferences=private_preferences)
+    set_profile(client, viewer, "m", mine=["Directness", "No smoking"], preferences=private_preferences)
+    set_profile(client, candidate, "f", mine=["Directness", "No smoking"], preferences=private_preferences)
+    set_profile(client, liker, "f", mine=["Directness", "No smoking"], preferences=private_preferences)
+    set_profile(client, partner, "f", mine=["Directness", "No smoking"], preferences=private_preferences)
+    set_profile(client, blocked, "m", mine=["Directness", "No smoking"], preferences=private_preferences)
+    set_profile(client, extra_male, "m", mine=["Directness", "No smoking"], preferences=private_preferences)
 
     own = client.get("/api/me", headers=viewer).get_json()["profile"]
     assert own["preferences"] == private_preferences
