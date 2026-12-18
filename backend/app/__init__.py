@@ -23,6 +23,13 @@ limiter = Limiter(
 )
 
 
+def env_bool(name, default):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
 def create_app(test_config=None):
     app = Flask(__name__)
     database_url = os.getenv("DATABASE_URL", "sqlite:///honesty.db")
@@ -40,7 +47,10 @@ def create_app(test_config=None):
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True} if database_url.startswith("postgresql+") else {},
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         MAX_CONTENT_LENGTH=8 * 1024 * 1024,
-        EMAIL_VERIFICATION_REQUIRED=not bool(test_config and test_config.get("TESTING")),
+        EMAIL_VERIFICATION_REQUIRED=env_bool(
+            "EMAIL_VERIFICATION_REQUIRED",
+            not bool(test_config and test_config.get("TESTING")),
+        ),
     )
     if test_config:
         app.config.update(test_config)
