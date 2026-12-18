@@ -1797,7 +1797,7 @@ def test_message_rate_limit_is_per_account_across_rotating_ips():
     match = client.post("/api/interactions", headers=b, json={"target_id": a_id, "action": "like"})
     match_id = match.get_json()["match"]["id"]
 
-    for index in range(30):
+    for index in range(120):
         response = client.post(
             f"/api/matches/{match_id}/messages",
             headers=a,
@@ -1849,6 +1849,11 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
             environ_base={"REMOTE_ADDR": f"192.0.2.{index + 1}"},
         )
         assert response.status_code == 201
+        with app.app_context():
+            match_row = db.session.get(Match, mutual.get_json()["match"]["id"])
+            match_row.ended_at = utcnow()
+            match_row.ended_reason = "reported"
+            db.session.commit()
 
     target_id, target = create_user(client, "report-target-over-limit@example.com")
     set_profile(client, target, "f")

@@ -1879,9 +1879,8 @@ def get_messages(match_id):
 
 @api.post("/matches/<int:match_id>/messages")
 @jwt_required()
-@limiter.limit("60 per minute")
-@limiter.limit("30 per minute", key_func=__import__("app").get_authenticated_rate_limit_key)
-@limiter.limit("300 per day", key_func=__import__("app").get_authenticated_rate_limit_key)
+@limiter.limit("180 per minute")
+@limiter.limit("120 per minute", key_func=__import__("app").get_authenticated_rate_limit_key)
 def send_message(match_id):
     user_id = int(get_jwt_identity())
     match = get_authorized_match(match_id, user_id)
