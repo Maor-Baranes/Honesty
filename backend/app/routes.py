@@ -3,14 +3,14 @@ import os
 import random
 from datetime import timedelta
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
 from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from . import db, limiter
-from .models import User, Profile, Swipe, ProfileImpression, ProfileImpressionBackfill, Match, Message, Block, Report, MatchOutcome, VerificationRequest, utcnow
+from .models import User, Profile, Swipe, ProfileImpression, ProfileImpressionBackfill, Match, Message, Block, Report, MatchOutcome, VerificationRequest, EmailVerification, EmailActionToken, utcnow
 
 api = Blueprint("api", __name__)
 MAX_INTERESTS = 5
@@ -353,6 +353,93 @@ def email_only_auth():
     token = create_access_token(identity=str(user.id))
     return jsonify({"access_token": token, "user_id": user.id, "created": created})
 
+def email_delivery_configured():
+    return bool(os.getenv("EMAIL_API") and os.getenv("BREVO_SENDER"))
+
+
+def send_transactional_email(recipient, subject, html_content, text_content):
+    api_key = os.getenv("EMAIL_API", "").strip()
+    sender = os.getenv("BREVO_SENDER", "").strip()
+    if not api_key or not sender:
+        raise RuntimeError("Email delivery is not configured.")
+    payload = {
+        "sender": {
+            "name": os.getenv("BREVO_SENDER_NAME", "Honesty").strip() or "Honesty",
+            "email": sender,
+        },
+        "to": [{"email": recipient}],
+        "subject": subject,
+        "htmlContent": html_content,
+        "textContent": text_content,
+    }
+    req = Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"api-key": api_key, "accept": "application/json",
+                 "content-type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=12) as response:
+            if response.status not in (200, 201, 202):
+                raise RuntimeError("Email provider rejected the message.")
+    except (HTTPError, URLError, TimeoutError) as exc:
+        current_app.logger.warning("Brevo email delivery failed: %s", exc)
+        raise RuntimeError("Email delivery failed. Please try again.") from exc
+
+
+def issue_email_action_token(user, purpose):
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    EmailActionToken.query.filter_by(user_id=user.id, purpose=purpose).delete(
+        synchronize_session=False
+    )
+    lifetime = timedelta(hours=24) if purpose == "verify" else timedelta(hours=1)
+    action = EmailActionToken(
+        user_id=user.id,
+        purpose=purpose,
+        token_hash=token_hash,
+        expires_at=utcnow() + lifetime,
+    )
+    db.session.add(action)
+    db.session.commit()
+
+    frontend = os.getenv(
+        "FRONTEND_URL", "https://maor-baranes.github.io/Honesty/"
+    ).strip()
+    separator = "&" if "?" in frontend else "?"
+    parameter = "verify_email" if purpose == "verify" else "reset_password"
+    link = f"{frontend}{separator}{parameter}={raw_token}"
+    safe_link = html.escape(link, quote=True)
+    if purpose == "verify":
+        subject = "Verify your Honesty email"
+        heading = "Verify your email"
+        message = "Confirm your email address to activate your Honesty account."
+        button = "Verify email"
+    else:
+        subject = "Reset your Honesty password"
+        heading = "Reset your password"
+        message = "Use this link to choose a new password. It expires in one hour."
+        button = "Reset password"
+    body = (
+        f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto'>"
+        f"<h2>{heading}</h2><p>{message}</p>"
+        f"<p><a href='{safe_link}' style='display:inline-block;padding:12px 18px;"
+        f"background:#222;color:#fff;text-decoration:none;border-radius:6px'>{button}</a></p>"
+        f"<p>If you did not request this, you can ignore this email.</p>"
+        f"<p style='font-size:12px;color:#777'>If the button does not work, copy this link:<br>{safe_link}</p>"
+        f"</div>"
+    )
+    send_transactional_email(
+        user.email, subject, body,
+        f"{heading}\n{message}\n{link}\nIf you did not request this, ignore this email.",
+    )
+
+
+def email_verification_required():
+    return bool(current_app.config.get("EMAIL_VERIFICATION_REQUIRED", True))
+
+
 @api.post("/auth/register")
 @limiter.limit("8 per hour")
 def register():
@@ -369,13 +456,29 @@ def register():
     user = User(email=email)
     user.set_password(password)
     user.profile = Profile(name=str(data.get("name", "")).strip()[:60] or "New member")
+    if email_verification_required():
+        user.email_verification = EmailVerification(verified_at=None)
     db.session.add(user)
     try:
         db.session.commit()
     except IntegrityError:
-        # Another registration may have claimed the same email after the pre-check.
         db.session.rollback()
         return jsonify({"error": "An account with this email already exists."}), 409
+
+    if email_verification_required():
+        try:
+            issue_email_action_token(user, "verify")
+        except RuntimeError:
+            current_app.logger.exception("Verification email could not be sent for user %s", user.id)
+            return jsonify({
+                "verification_pending": True,
+                "error": "Your account was created, but the verification email could not be sent. Use Resend verification email to try again.",
+            }), 503
+        return jsonify({
+            "verification_pending": True,
+            "message": "Account created. Check your email for a verification link.",
+        }), 201
+
     token = create_access_token(identity=str(user.id))
     return jsonify({"access_token": token, "user_id": user.id}), 201
 
@@ -393,8 +496,106 @@ def login():
         return jsonify({"error": "Incorrect email or password."}), 401
     if user.profile and (user.profile.details or {}).get("_moderation_suspended"):
         return jsonify({"error": "This account is unavailable."}), 403
+    verification = db.session.get(EmailVerification, user.id)
+    if email_verification_required() and verification and not verification.verified_at:
+        return jsonify({
+            "error": "Please verify your email before logging in.",
+            "verification_required": True,
+        }), 403
     return jsonify({"access_token": create_access_token(identity=str(user.id)),
                     "user_id": user.id})
+
+
+@api.post("/auth/email/verify")
+@limiter.limit("20 per hour")
+def verify_email():
+    data = request.get_json(silent=True) or {}
+    raw_token = str(data.get("token", "")).strip()
+    if not raw_token or len(raw_token) > 256:
+        return jsonify({"error": "This verification link is invalid or expired."}), 400
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    action = EmailActionToken.query.filter_by(
+        token_hash=token_hash, purpose="verify", consumed_at=None
+    ).with_for_update().first()
+    if not action or as_utc(action.expires_at) <= utcnow():
+        return jsonify({"error": "This verification link is invalid or expired."}), 400
+    status = db.session.get(EmailVerification, action.user_id)
+    if not status:
+        status = EmailVerification(user_id=action.user_id)
+        db.session.add(status)
+    status.verified_at = utcnow()
+    action.consumed_at = utcnow()
+    db.session.query(EmailActionToken).filter(
+        EmailActionToken.user_id == action.user_id,
+        EmailActionToken.purpose == "verify",
+        EmailActionToken.id != action.id,
+        EmailActionToken.consumed_at.is_(None),
+    ).delete(synchronize_session=False)
+    db.session.commit()
+    return jsonify({"status": "email_verified", "message": "Email verified. You can now log in."})
+
+
+@api.post("/auth/email/resend")
+@limiter.limit("3 per hour")
+def resend_verification_email():
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    user = User.query.filter_by(email=email).first() if email else None
+    status = db.session.get(EmailVerification, user.id) if user else None
+    if user and status and not status.verified_at:
+        try:
+            issue_email_action_token(user, "verify")
+        except RuntimeError:
+            current_app.logger.exception("Verification resend failed for user %s", user.id)
+    return jsonify({"message": "If the account needs verification, an email will be sent shortly."})
+
+
+@api.post("/auth/password/forgot")
+@limiter.limit("3 per hour")
+def forgot_password():
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    user = User.query.filter_by(email=email).first() if email else None
+    status = db.session.get(EmailVerification, user.id) if user else None
+    if user and (not status or status.verified_at):
+        try:
+            issue_email_action_token(user, "reset")
+        except RuntimeError:
+            current_app.logger.exception("Password reset email failed for user %s", user.id)
+    return jsonify({"message": "If an eligible account exists, a password-reset email will be sent shortly."})
+
+
+@api.post("/auth/password/reset")
+@limiter.limit("5 per hour")
+def reset_password():
+    data = request.get_json(silent=True) or {}
+    raw_token = str(data.get("token", "")).strip()
+    password = str(data.get("password", ""))
+    if len(password) < 10 or len(password) > 256:
+        return jsonify({"error": "Password must be 10–256 characters."}), 400
+    if not raw_token or len(raw_token) > 256:
+        return jsonify({"error": "This password-reset link is invalid or expired."}), 400
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    action = EmailActionToken.query.filter_by(
+        token_hash=token_hash, purpose="reset", consumed_at=None
+    ).with_for_update().first()
+    if not action or as_utc(action.expires_at) <= utcnow():
+        return jsonify({"error": "This password-reset link is invalid or expired."}), 400
+    user = db.session.execute(
+        select(User).where(User.id == action.user_id).with_for_update()
+    ).scalars().first()
+    if not user:
+        return jsonify({"error": "This password-reset link is invalid or expired."}), 400
+    user.set_password(password)
+    action.consumed_at = utcnow()
+    db.session.query(EmailActionToken).filter(
+        EmailActionToken.user_id == user.id,
+        EmailActionToken.purpose == "reset",
+        EmailActionToken.id != action.id,
+        EmailActionToken.consumed_at.is_(None),
+    ).delete(synchronize_session=False)
+    db.session.commit()
+    return jsonify({"status": "password_reset", "message": "Password reset. You can now log in."})
 
 
 @api.put("/me/password")
