@@ -35,21 +35,33 @@ def create_user(client, email):
     return data["user_id"], {"Authorization": f"Bearer {data['access_token']}"}
 
 
-def test_rate_limit_key_uses_render_forwarded_client_ip(client):
+def test_rate_limit_key_uses_trusted_cloudflare_ip_not_spoofable_xff(client):
     from app import get_client_ip
 
     with client.application.test_request_context(
         "/api/health",
-        headers={"X-Forwarded-For": "198.51.100.23, 104.16.0.1"},
+        headers={
+            "CF-Connecting-IP": "198.51.100.23",
+            "X-Forwarded-For": "203.0.113.99, 104.16.0.1",
+        },
     ):
         assert get_client_ip() == "198.51.100.23"
 
+    # An attacker-controlled XFF value must never become the rate-limit key.
     with client.application.test_request_context(
         "/api/health",
-        headers={"X-Forwarded-For": "not-an-ip"},
+        headers={"X-Forwarded-For": "198.51.100.23"},
         environ_base={"REMOTE_ADDR": "192.0.2.45"},
     ):
         assert get_client_ip() == "192.0.2.45"
+
+    with client.application.test_request_context(
+        "/api/health",
+        headers={"CF-Connecting-IP": "not-an-ip",
+                 "X-Forwarded-For": "198.51.100.23"},
+        environ_base={"REMOTE_ADDR": "192.0.2.46"},
+    ):
+        assert get_client_ip() == "192.0.2.46"
 
 
 def test_api_responses_disable_caching_of_private_data(client):
