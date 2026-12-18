@@ -319,6 +319,64 @@ def test_discovery_enforces_equal_visible_gender_cohort(client):
     assert all(p["details"]["sex"] == "f" for p in result["profiles"])
 
 
+
+def test_search_preferences_are_private_across_all_public_profile_surfaces(client):
+    viewer_id, viewer = create_user(client, "privacy-viewer@example.com")
+    candidate_id, candidate = create_user(client, "privacy-candidate@example.com")
+    liker_id, liker = create_user(client, "privacy-liker@example.com")
+    partner_id, partner = create_user(client, "privacy-partner@example.com")
+    blocked_id, blocked = create_user(client, "privacy-blocked@example.com")
+    _, extra_male = create_user(client, "privacy-extra-male@example.com")
+
+    private_preferences = {
+        "minAge": 31, "maxAge": 39, "maxKm": 17,
+        "mode": "compat", "mustHave": ["Directness", "No smoking"],
+    }
+    set_profile(client, viewer, "m", preferences=private_preferences)
+    set_profile(client, candidate, "f", preferences=private_preferences)
+    set_profile(client, liker, "f", preferences=private_preferences)
+    set_profile(client, partner, "f", preferences=private_preferences)
+    set_profile(client, blocked, "m", preferences=private_preferences)
+    set_profile(client, extra_male, "m", preferences=private_preferences)
+
+    own = client.get("/api/me", headers=viewer).get_json()["profile"]
+    assert own["preferences"] == private_preferences
+
+    discovered = client.get("/api/discover", headers=viewer).get_json()["profiles"]
+    assert candidate_id in {p["id"] for p in discovered}
+    assert all("preferences" not in p for p in discovered)
+
+    assert client.post("/api/interactions", headers=liker, json={
+        "target_id": viewer_id, "action": "like",
+    }).status_code == 201
+    incoming = client.get("/api/likes/incoming", headers=viewer).get_json()["likes"]
+    assert any(item["profile"]["id"] == liker_id for item in incoming)
+    assert all("preferences" not in item["profile"] for item in incoming)
+
+    assert client.post("/api/interactions", headers=viewer, json={
+        "target_id": partner_id, "action": "like",
+    }).status_code == 201
+    mutual = client.post("/api/interactions", headers=partner, json={
+        "target_id": viewer_id, "action": "like",
+    })
+    assert mutual.status_code == 201
+    match_id = mutual.get_json()["match"]["id"]
+    active = client.get("/api/matches", headers=viewer).get_json()["matches"]
+    assert any(item["other"]["id"] == partner_id for item in active)
+    assert all("preferences" not in item["other"] for item in active)
+
+    assert client.post("/api/users/" + str(blocked_id) + "/block",
+                       headers=viewer, json={}).status_code == 200
+    blocked_profiles = client.get("/api/blocks", headers=viewer).get_json()["blocked"]
+    assert any(item["id"] == blocked_id for item in blocked_profiles)
+    assert all("preferences" not in item for item in blocked_profiles)
+
+    assert client.post("/api/matches/" + str(match_id) + "/end",
+                       headers=viewer, json={}).status_code == 200
+    history = client.get("/api/matches/history", headers=viewer).get_json()["history"]
+    assert any(item["other"]["id"] == partner_id for item in history)
+    assert all("preferences" not in item["other"] for item in history)
+
 def test_profile_visibility_state_round_trips_through_api(client):
     _, headers = create_user(client, "visibility-roundtrip@example.com")
     set_profile(client, headers, "f")
