@@ -12,7 +12,7 @@ import warnings
 from datetime import timedelta
 from io import BytesIO
 
-from PIL import Image
+from PIL import Image, ImageOps
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -44,6 +44,48 @@ def is_allowed_profile_bio(value):
         return False
     return True
 
+
+
+def normalize_profile_photo(value):
+    """Validate and re-encode a profile photo, removing EXIF/location metadata."""
+    if not is_safe_profile_photo(value):
+        return None
+    _, _, encoded = value.partition(",")
+    raw = base64.b64decode(encoded, validate=True)
+    try:
+        with Image.open(BytesIO(raw)) as source:
+            image = ImageOps.exif_transpose(source)
+            # Rebuild pixels into a fresh image so EXIF, GPS, comments and
+            # embedded source metadata are never copied into public profiles.
+            if image.mode in ("RGBA", "LA") or (
+                image.mode == "P" and "transparency" in image.info
+            ):
+                rgba = image.convert("RGBA")
+                clean = Image.new("RGB", rgba.size, "white")
+                clean.paste(rgba, mask=rgba.getchannel("A"))
+            else:
+                clean = image.convert("RGB")
+            clean.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+            output = BytesIO()
+            quality = 88
+            while True:
+                output.seek(0)
+                output.truncate(0)
+                clean.save(
+                    output, format="JPEG", quality=quality,
+                    optimize=True, progressive=True,
+                )
+                if output.tell() <= 1_100_000 or quality <= 72:
+                    break
+                quality -= 4
+            if output.tell() > 1_100_000:
+                return None
+        return "data:image/jpeg;base64," + base64.b64encode(
+            output.getvalue()
+        ).decode("ascii")
+    except (OSError, ValueError, Image.DecompressionBombError,
+            Image.DecompressionBombWarning):
+        return None
 
 def is_safe_profile_photo(value):
     """Accept only bounded base64 raster images; SVG and arbitrary data URLs are unsafe."""
@@ -914,11 +956,12 @@ def update_profile():
             setattr(profile, field, value)
     if "photo_urls" in data:
         photos = data["photo_urls"]
-        if not isinstance(photos, list) or len(photos) > 2 or any(
-            not is_safe_profile_photo(url) for url in photos
-        ):
+        if not isinstance(photos, list) or len(photos) > 2:
             return jsonify({"error": "Use up to two valid JPEG, PNG, or WebP profile photos."}), 400
-        profile.photo_urls = photos
+        normalized_photos = [normalize_profile_photo(photo) for photo in photos]
+        if any(photo is None for photo in normalized_photos):
+            return jsonify({"error": "Use up to two valid JPEG, PNG, or WebP profile photos under the size limit."}), 400
+        profile.photo_urls = normalized_photos
     if "preferences" in data:
         preferences = data["preferences"]
         if not isinstance(preferences, dict):
