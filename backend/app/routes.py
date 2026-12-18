@@ -338,10 +338,22 @@ def interest_load(user_id):
     return active_matches + pending
 
 
+PUBLIC_PROFILE_DETAIL_FIELDS = frozenset({
+    "sex", "verifyMethod", "about", "curJob", "dreamJob", "passion",
+    "religion", "diet", "reason", "when", "firstConv", "genConv",
+    "talkT", "knowT", "green", "red", "mine", "flaws",
+})
+
+
 def serialize_profile(profile, *, include_private=False):
     if profile is None:
         return None
-    details = dict(profile.details or {})
+    # Apply the allowlist at read time too, so previously stored legacy or
+    # malicious keys can never leak or impersonate server-owned fields.
+    details = {
+        key: value for key, value in (profile.details or {}).items()
+        if key in PUBLIC_PROFILE_DETAIL_FIELDS
+    }
     details.pop("_moderation_suspended", None)
     latest_verification = VerificationRequest.query.filter_by(
         user_id=profile.user_id
@@ -838,13 +850,8 @@ def update_profile():
         # Only profile fields consumed by the public profile renderer may be
         # persisted. In particular, never accept client-controlled identity,
         # verification, or search-preference fields inside this JSON object.
-        allowed_detail_fields = {
-            "sex", "verifyMethod", "about", "curJob", "dreamJob", "passion",
-            "religion", "diet", "reason", "when", "firstConv", "genConv",
-            "talkT", "knowT", "green", "red", "mine", "flaws",
-        }
         details = {key: value for key, value in details.items()
-                   if key in allowed_detail_fields}
+                   if key in PUBLIC_PROFILE_DETAIL_FIELDS}
         details.pop("verifyConfirmed", None)
         details.pop("verificationStatus", None)
         details.pop("_moderation_suspended", None)
