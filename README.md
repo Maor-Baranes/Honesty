@@ -42,3 +42,10 @@ Production startup fails closed on Render if either signing secret is missing or
 - Android adaptive and legacy launcher icons plus web/PWA icons are generated consistently from `scripts/generate-app-icons.mjs`.
 - The Android release build targets Android 16 (API 36), uses a compatible Android Gradle Plugin, and assigns a monotonically increasing build number in CI. The CI release build signs its AAB only when all four Android upload-key secrets are configured in GitHub Actions. Without them, CI labels and stores the AAB as unsigned. The signing setup never uploads to Google Play.
 - To create the permanent Android upload key without a local project copy, first add a strong private `ANDROID_KEY_PACKAGE_PASSWORD` under repository Settings → Secrets and variables → Actions. Then open **Actions**, run **Generate Android upload key**, and download the encrypted `Honesty-Android-Upload-Key-ENCRYPTED` artifact before it expires (1 day). Extract it with 7-Zip (AES-256) using the password you set. Keep the keystore and generated secret values in a secure backup. Add the values in `GITHUB_SECRETS.txt` plus the Base64 contents of `ANDROID_KEYSTORE_BASE64.txt` as the four Actions secrets `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `ANDROID_KEYSTORE_BASE64`. The repository is public, so the workflow encrypts the artifact before upload. This workflow only generates a signing key; it does not publish anything to Google Play.
+
+
+## Legal and Google Play preparation
+
+- Public policy drafts: [Privacy Policy](https://maor-baranes.github.io/Honesty/privacy.html) and [Terms of Service](https://maor-baranes.github.io/Honesty/terms.html).
+- Internal Play Console data-handling checklist: [PLAY_STORE_DATA_SAFETY.md](./PLAY_STORE_DATA_SAFETY.md).
+- The public legal pages are drafts until the operator identity and support/privacy email are filled in. The verification form currently records a selected method and request status only; it does not collect identity-document or selfie evidence.

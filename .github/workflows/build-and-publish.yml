@@ -6,6 +6,9 @@ on:
     paths:
       - 'index.html'
       - 'Honesty.html'
+      - 'privacy.html'
+      - 'terms.html'
+      - 'PLAY_STORE_DATA_SAFETY.md'
       - 'manifest.webmanifest'
       - 'sw.js'
       - 'package.json'
