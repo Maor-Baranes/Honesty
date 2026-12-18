@@ -153,7 +153,11 @@ try {
   await passwordPage.locator('[data-tab="me"]').click();
   await passwordPage.locator("#currentPassword").fill("correct-current-password");
   await passwordPage.locator("#newPassword").fill("a-new-secure-password");
+  const passwordRequest = passwordPage.waitForRequest(request =>
+    request.url().includes("/api/me/password") && request.method() === "PUT"
+  );
   await passwordPage.getByRole("button", {name:"Change password"}).click();
+  await passwordRequest;
   await passwordPage.waitForFunction(() => localStorage.getItem("honesty_api_token_v1") === "rotated-session-token");
   assert.deepEqual(passwordChangePayload, {
     current_password:"correct-current-password",new_password:"a-new-secure-password"
