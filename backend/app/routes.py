@@ -1253,6 +1253,8 @@ def create_report():
     if not reason:
         return jsonify({"error": "Choose a report reason."}), 400
     match_id = data.get("match_id")
+    if match_id is None:
+        return jsonify({"error": "Reports must be associated with a conversation you participated in."}), 400
     if match_id is not None:
         try:
             match_id = int(match_id)
