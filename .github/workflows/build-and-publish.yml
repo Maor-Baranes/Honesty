@@ -11,6 +11,7 @@ on:
       - 'package.json'
       - 'capacitor.config.json'
       - 'scripts/**'
+      - 'tests/**'
       - '.github/workflows/build-and-publish.yml'
   workflow_dispatch:
 
@@ -31,6 +32,12 @@ jobs:
           node-version: 22
       - name: Check frontend JavaScript
         run: npm run check:frontend
+      - name: Install browser test runner
+        run: npm install --no-save --package-lock=false playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test real-account authentication UI
+        run: npm run test:frontend
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
