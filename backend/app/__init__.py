@@ -16,10 +16,11 @@ from sqlalchemy.exc import SQLAlchemyError
 load_dotenv()
 
 def get_client_ip():
-    # Render documents X-Forwarded-For as the client-IP source for apps behind
-    # its Cloudflare/load-balancer edge. The leftmost address is the client.
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    candidate = forwarded.split(",", 1)[0].strip() if forwarded else ""
+    # Render routes web traffic through Cloudflare. Unlike X-Forwarded-For,
+    # which can preserve caller-supplied values, CF-Connecting-IP is set by
+    # Cloudflare to the visitor address. Never trust the leftmost XFF entry
+    # for security-sensitive rate-limit keys.
+    candidate = request.headers.get("CF-Connecting-IP", "").strip()
     if candidate:
         try:
             return str(ipaddress.ip_address(candidate))
