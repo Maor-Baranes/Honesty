@@ -372,6 +372,31 @@ def test_profile_bio_rules_are_enforced_server_side(client):
     assert accepted.status_code == 200
 
 
+def test_preferences_reject_markup_and_discard_unknown_fields(client):
+    _, headers = create_user(client, "preferences-xss@example.com")
+    set_profile(client, headers, "m")
+    bad = client.put("/api/me/profile", headers=headers, json={
+        "preferences": {"maxKm": '50"><img src=x onerror=alert(1)>'}
+    })
+    assert bad.status_code == 400
+    bad_mode = client.put("/api/me/profile", headers=headers, json={
+        "preferences": {"mode": '<svg onload=alert(1)>'}
+    })
+    assert bad_mode.status_code == 400
+    valid = client.put("/api/me/profile", headers=headers, json={
+        "preferences": {
+            "minAge": 21, "maxAge": 55, "maxKm": 75,
+            "mode": "compat", "mustHave": ["Dogs"],
+            "unexpected": '<img src=x onerror=alert(1)>',
+        }
+    })
+    assert valid.status_code == 200
+    assert valid.get_json()["profile"]["preferences"] == {
+        "minAge": 21, "maxAge": 55, "maxKm": 75,
+        "mode": "compat", "mustHave": ["Dogs"],
+    }
+
+
 def test_conversation_preferences_reject_untrusted_markup(client):
     _, headers = create_user(client, "conversation-xss@example.com")
     set_profile(client, headers, "m")
