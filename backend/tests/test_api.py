@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import create_app, db
-from app.models import Match, MatchOutcome, Profile, ProfileImpression, ProfileImpressionBackfill, Report, Swipe, User, VerificationRequest, utcnow
+from app.models import Block, EmailActionToken, EmailVerification, Match, MatchOutcome, Message, Profile, ProfileImpression, ProfileImpressionBackfill, Report, Swipe, User, VerificationRequest, utcnow
 from datetime import timedelta
 
 
