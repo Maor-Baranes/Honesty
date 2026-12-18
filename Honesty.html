@@ -755,7 +755,7 @@
       <circle cx="200" cy="195" r="82" fill="hsl(${hue}, 55%, 74%)"/>
       <path d="M55 500c0-220 290-220 290 0" fill="hsl(${hue}, 55%, 74%)"/>
       <rect x="110" y="22" width="180" height="30" rx="15" fill="rgba(0,0,0,0.45)"/>
-      <text x="200" y="42" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff" font-family="sans-serif">${name} · Photo ${num}</text>
+      <text x="200" y="42" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff" font-family="sans-serif">${esc(name)} · Photo ${esc(num)}</text>
     </svg>`;
     return 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
@@ -1981,7 +1981,7 @@
         ` : ''}
 
         <div id="log">
-          ${chatMsgs.length === 0 ? `<p style="text-align:center"><small>Say hello to ${esc(other.name)}. Remember their preferences: ${CONV_TOPICS.map(t => `${t.label} (${(other.firstConv || {})[t.key] || 'Prefer'})`).join(', ')}.</small></p>` : ''}
+          ${chatMsgs.length === 0 ? `<p style="text-align:center"><small>Say hello to ${esc(other.name)}. Remember their preferences: ${CONV_TOPICS.map(t => `${t.label} (${esc((other.firstConv || {})[t.key] || 'Prefer')})`).join(', ')}.</small></p>` : ''}
           ${chatMsgs.map(msg => `<div class="msg ${msg.from === state.uid ? 'mine' : ''}">${esc(msg.text)}</div>`).join('')}
         </div>
 
