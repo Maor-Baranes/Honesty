@@ -166,7 +166,108 @@ try {
   assert.equal(await passwordPage.locator("#currentPassword").inputValue(), "");
   assert.equal(await passwordPage.locator("#newPassword").inputValue(), "");
 
-  console.log("Frontend auth, password rotation, and account-deletion browser tests passed.");
+  // Exercise the real-account chat UI's bounded history loading and incremental send flow.
+  const chatPage = await browser.newPage();
+  const messageReads = [];
+  let messagePosts = 0;
+  const profile = (id, name, sex) => ({
+    id, name, age: id === 1 ? 28 : 29, bio: "", city: "", country: "",
+    photo_urls: [], details: {sex}, is_visible: true, preferences: {}
+  });
+  const matchProfile = profile(2, "Chat Partner", "f");
+  const currentProfile = profile(1, "Chat Browser", "m");
+  const matchRecord = {
+    id: 77, other: matchProfile,
+    created_at: "2026-12-18T12:00:00Z",
+    last_message_at: "2026-12-18T12:00:00Z",
+    expires_at: "2026-12-20T12:00:00Z",
+    ended: false
+  };
+  const makeMessages = (start, end) => Array.from({length:end-start+1}, (_,offset) => {
+    const id = start + offset;
+    return {
+      id, sender_id: 2, body: `Message ${id}`,
+      created_at: new Date(Date.UTC(2026,11,18,12,0,id)).toISOString()
+    };
+  });
+  const latestMessages = makeMessages(106,205);
+  const olderMessages = makeMessages(6,105);
+  await chatPage.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const pathname = url.pathname.replace(/^\/api/, "");
+    if (pathname === "/auth/login" && request.method() === "POST") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({access_token:"chat-browser-token"})});
+    } else if (pathname === "/me" && request.method() === "GET") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+        user_id:1,email:"chat-browser-test@example.com",incoming_interests:0,interest_limit:5,
+        profile:currentProfile
+      })});
+    } else if (pathname === "/discover") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({profiles:[],balance:null})});
+    } else if (pathname === "/matches" && request.method() === "GET") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({matches:[matchRecord]})});
+    } else if (pathname === "/likes/incoming") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({likes:[]})});
+    } else if (pathname === "/blocks") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({blocked:[]})});
+    } else if (pathname === "/matches/history") {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({history:[]})});
+    } else if (pathname === "/matches/77/messages" && request.method() === "GET") {
+      const before = url.searchParams.get("before_id");
+      const after = url.searchParams.get("after_id");
+      messageReads.push({before,after,limit:url.searchParams.get("limit")});
+      if (before) {
+        await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+          messages:olderMessages,has_more:false,oldest_message_id:6,newest_message_id:105
+        })});
+      } else if (after) {
+        await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+          messages:[],has_more:false,oldest_message_id:null,newest_message_id:null
+        })});
+      } else {
+        await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+          messages:latestMessages,has_more:true,oldest_message_id:106,newest_message_id:205
+        })});
+      }
+    } else if (pathname === "/matches/77/messages" && request.method() === "POST") {
+      messagePosts++;
+      await route.fulfill({status:201,contentType:"application/json",body:JSON.stringify({
+        id:206,created_at:"2026-12-18T12:10:00Z"
+      })});
+    } else {
+      await route.fulfill({status:404,contentType:"application/json",body:JSON.stringify({
+        error:"Unexpected chat test API request: "+request.method()+" "+pathname
+      })});
+    }
+  });
+  await chatPage.goto(`http://127.0.0.1:${server.address().port}/`);
+  await chatPage.getByRole("button", {name:"Use a real account"}).click();
+  await chatPage.locator("#apiEmail").fill("chat-browser-test@example.com");
+  await chatPage.locator("#apiPassword").fill("correct-current-password");
+  await chatPage.getByRole("button", {name:"Log in"}).click();
+  await chatPage.locator('[data-tab="matches"]').click();
+  await chatPage.locator('button[data-chat]').click();
+  await chatPage.locator("#log .msg").first().waitFor();
+  assert.equal(await chatPage.locator("#log .msg").count(),100,
+    "Opening a conversation should load only the latest 100 messages.");
+  await chatPage.getByRole("button", {name:"Load older messages"}).click();
+  await chatPage.waitForFunction(() => document.querySelectorAll("#log .msg").length === 200);
+  assert.equal(await chatPage.locator("#log").getByText("Message 6",{exact:true}).count(),1);
+  assert.equal(await chatPage.locator("#log").getByText("Message 205",{exact:true}).count(),1);
+  await chatPage.locator("#chatInput").fill("Browser sent message");
+  await chatPage.locator('[data-a="send_msg"]').click();
+  await chatPage.locator("#log").getByText("Browser sent message",{exact:true}).waitFor();
+  assert.equal(await chatPage.locator("#log .msg").count(),201,
+    "Sending should append the returned message without reloading the full history.");
+  assert.equal(messagePosts,1);
+  assert.equal(messageReads.filter(item => !item.before && !item.after).length,1,
+    "The UI should perform one initial bounded history read, not a full reload after sending.");
+  assert.equal(messageReads.filter(item => item.before).length,1,
+    "Older history should be fetched with a before_id cursor.");
+  assert.equal(messageReads.filter(item => item.after).length,0,
+    "No unnecessary polling request should be needed to display the sent message.");
+\n  console.log("Frontend auth, password rotation, account deletion, and chat pagination browser tests passed.");
 } finally {
   if (browser) await browser.close();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
