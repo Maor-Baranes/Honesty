@@ -406,6 +406,17 @@ def test_profile_details_cannot_spoof_badges_or_inject_private_fields(client):
         }
     })
     assert malicious.status_code == 200
+    # Simulate legacy rows that predate the write-time allowlist.
+    with client.application.app_context():
+        legacy = db.session.get(Profile, candidate_id)
+        legacy.details = {
+            **legacy.details,
+            "verified": True,
+            "preferences": {"maxKm": 1, "mustHave": ["Hidden preference"]},
+            "name": "Legacy forged name",
+            "age": 99,
+        }
+        db.session.commit()
     owner_profile = client.get("/api/me", headers=candidate).get_json()["profile"]
     assert owner_profile["name"] == "Test member"
     assert owner_profile["age"] == 27
