@@ -18,14 +18,14 @@ const gradle = await read('android/app/build.gradle');
 const variables = await read('android/variables.gradle');
 const extractionRules = await read('android/app/src/main/res/xml/data_extraction_rules.xml');
 
-if (!config.appId || !gradle.includes(`applicationId "${config.appId}"`)) {
+if (!config.appId || !gradle.includes('applicationId "' + config.appId + '"')) {
   fail('Capacitor appId and Android applicationId do not match.');
 }
-if (!/compileSdkVersion\\s*=\\s*36\\b/.test(variables) ||
-    !/targetSdkVersion\\s*=\\s*36\\b/.test(variables)) {
+if (!/compileSdkVersion\s*=\s*36\b/.test(variables) ||
+    !/targetSdkVersion\s*=\s*36\b/.test(variables)) {
   fail('Android compileSdk and targetSdk must both be 36.');
 }
-if (!/android:name="android\\.permission\\.INTERNET"/.test(manifest)) {
+if (!/android:name="android\.permission\.INTERNET"/.test(manifest)) {
   fail('The INTERNET permission is missing.');
 }
 for (const [attribute, value] of [
@@ -34,26 +34,27 @@ for (const [attribute, value] of [
   ['android:dataExtractionRules', '@xml/data_extraction_rules'],
   ['android:usesCleartextTraffic', 'false'],
 ]) {
-  if (!manifest.includes(`${attribute}="${value}"`)) {
-    fail(`${attribute} must be ${value}.`);
+  if (!manifest.includes(attribute + '="' + value + '"')) {
+    fail(attribute + ' must be ' + value + '.');
   }
 }
-if (!/android:name="\\.MainActivity"[^>]*android:exported="true"/s.test(manifest) &&
-    !/android:exported="true"[^>]*android:name="\\.MainActivity"/s.test(manifest)) {
+if (!/android:name="\.MainActivity"[^>]*android:exported="true"/s.test(manifest) &&
+    !/android:exported="true"[^>]*android:name="\.MainActivity"/s.test(manifest)) {
   fail('The launcher activity must be explicitly exported.');
 }
 if (!/android:windowSoftInputMode="adjustResize"/.test(manifest)) {
   fail('The launcher activity must resize around the on-screen keyboard.');
 }
-if (!/android:name="android\\.intent\\.action\\.MAIN"/.test(manifest) ||
-    !/android:name="android\\.intent\\.category\\.LAUNCHER"/.test(manifest)) {
+if (!/android:name="android\.intent\.action\.MAIN"/.test(manifest) ||
+    !/android:name="android\.intent\.category\.LAUNCHER"/.test(manifest)) {
   fail('The launcher intent filter is missing.');
 }
 for (const section of ['cloud-backup', 'device-transfer']) {
-  const start = extractionRules.indexOf(`<${section}>`);
-  const end = extractionRules.indexOf(`</${section}>`);
-  if (start < 0 || end < 0 || !extractionRules.slice(start, end).includes('domain="root" path="."')) {
-    fail(`Android ${section} rules must exclude app data.`);
+  const start = extractionRules.indexOf('<' + section + '>');
+  const end = extractionRules.indexOf('</' + section + '>');
+  if (start < 0 || end < 0 ||
+      !extractionRules.slice(start, end).includes('domain="root" path="."')) {
+    fail('Android ' + section + ' rules must exclude app data.');
   }
 }
 for (const path of [

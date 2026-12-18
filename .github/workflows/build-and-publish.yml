@@ -113,7 +113,9 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: node scripts/prepare-android-release.mjs
-      - name: Audit Android compatibility and privacy\n        run: npm run android:check-compatibility\n      - name: Build Android packages
+      - name: Audit Android compatibility and privacy
+        run: npm run android:check-compatibility
+      - name: Build Android packages
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}

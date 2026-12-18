@@ -30,16 +30,12 @@ await patch('android/app/build.gradle', [
 const manifestPath = 'android/app/src/main/AndroidManifest.xml';
 let manifest = await readFile(manifestPath, 'utf8');
 const setAttribute = (tag, name, value) => {
-  const escaped = name.replace(/[.*+?^${}()|[\\]\\]/g, '\\await patch('android/app/build.gradle', [
-  [/versionCode\s+(?:1|Integer\.parseInt\(System\.getenv\('ANDROID_VERSION_CODE'\)\s*\?:\s*'1'\))/, "versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE') ?: '1')", 'monotonic Android version code'],
-  [/versionName\s+"(?:1\.0|1\.0\.0)"/, 'versionName "1.0.0"', 'Android version name'],
-]);');
-  const pattern = new RegExp('\\s' + escaped + '\\s*=\\s*"[^"]*"');
+  const pattern = new RegExp('\\s' + name + '\\s*=\\s*"[^"]*"');
   if (pattern.test(tag)) return tag.replace(pattern, ' ' + name + '="' + value + '"');
-  return tag.replace(/\\s*\\/>$/, ' ' + name + '="' + value + '" />')
-    .replace(/\\s*>$/, ' ' + name + '="' + value + '">');
+  if (tag.endsWith('/>')) return tag.slice(0, -2) + ' ' + name + '="' + value + '" />';
+  return tag.slice(0, -1) + ' ' + name + '="' + value + '">';
 };
-const applicationMatch = manifest.match(/<application\\b[^>]*>/s);
+const applicationMatch = manifest.match(/<application\b[^>]*>/s);
 if (!applicationMatch) throw new Error('Android manifest is missing its application element.');
 let applicationTag = applicationMatch[0];
 applicationTag = setAttribute(applicationTag, 'android:allowBackup', 'false');
@@ -48,13 +44,13 @@ applicationTag = setAttribute(applicationTag, 'android:dataExtractionRules', '@x
 applicationTag = setAttribute(applicationTag, 'android:usesCleartextTraffic', 'false');
 manifest = manifest.replace(applicationMatch[0], applicationTag);
 
-const activityMatch = manifest.match(/<activity\\b(?=[^>]*android:name="\\.MainActivity")[^>]*>/s);
+const activityMatch = manifest.match(/<activity\b(?=[^>]*android:name="\.MainActivity")[^>]*>/s);
 if (!activityMatch) throw new Error('Android manifest is missing the Capacitor MainActivity.');
 manifest = manifest.replace(
   activityMatch[0],
   setAttribute(activityMatch[0], 'android:windowSoftInputMode', 'adjustResize')
 );
-if (!/android:name="android\\.permission\\.INTERNET"/.test(manifest)) {
+if (!/android:name="android\.permission\.INTERNET"/.test(manifest)) {
   throw new Error('Android manifest is missing INTERNET permission.');
 }
 if (/android:usesCleartextTraffic="true"/.test(manifest)) {
@@ -62,28 +58,27 @@ if (/android:usesCleartextTraffic="true"/.test(manifest)) {
 }
 await writeFile(manifestPath, manifest);
 await mkdir('android/app/src/main/res/xml', { recursive: true });
-await writeFile(
-  'android/app/src/main/res/xml/data_extraction_rules.xml',
-  `<?xml version="1.0" encoding="utf-8"?>
-<data-extraction-rules>
-    <cloud-backup>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
-    </cloud-backup>
-    <device-transfer>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
-    </device-transfer>
-</data-extraction-rules>
-`
-);
-
+const extractionRules = [
+  '<?xml version="1.0" encoding="utf-8"?>',
+  '<data-extraction-rules>',
+  '    <cloud-backup>',
+  '        <exclude domain="root" path="." />',
+  '        <exclude domain="file" path="." />',
+  '        <exclude domain="database" path="." />',
+  '        <exclude domain="sharedpref" path="." />',
+  '        <exclude domain="external" path="." />',
+  '    </cloud-backup>',
+  '    <device-transfer>',
+  '        <exclude domain="root" path="." />',
+  '        <exclude domain="file" path="." />',
+  '        <exclude domain="database" path="." />',
+  '        <exclude domain="sharedpref" path="." />',
+  '        <exclude domain="external" path="." />',
+  '    </device-transfer>',
+  '</data-extraction-rules>',
+  '',
+].join('\n');
+await writeFile('android/app/src/main/res/xml/data_extraction_rules.xml', extractionRules);
 
 const names = [
   'ANDROID_KEYSTORE_BASE64',
