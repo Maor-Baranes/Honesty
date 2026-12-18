@@ -114,6 +114,16 @@ def create_app(test_config=None):
     from .routes import api
     app.register_blueprint(api, url_prefix="/api")
 
+    @app.after_request
+    def secure_api_responses(response):
+        if request.path.startswith("/api/"):
+            # API responses can contain JWTs, profile data, and private chats.
+            # Prevent browsers and intermediary caches from retaining them.
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
     @app.get("/")
     def root():
         # Render's default service probe requests /. Make that probe verify the
