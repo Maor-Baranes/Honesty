@@ -574,7 +574,7 @@ def login():
     if user.profile and (user.profile.details or {}).get("_moderation_suspended"):
         return jsonify({"error": "This account is unavailable."}), 403
     verification = db.session.get(EmailVerification, user.id)
-    if email_verification_required() and verification and not verification.verified_at:
+    if email_verification_required() and (not verification or not verification.verified_at):
         return jsonify({
             "error": "Please verify your email before logging in.",
             "verification_required": True,
@@ -655,7 +655,11 @@ def forgot_password():
     email = str(data.get("email", "")).strip().lower()
     user = User.query.filter_by(email=email).first() if email else None
     status = db.session.get(EmailVerification, user.id) if user else None
-    if user and (not status or status.verified_at):
+    eligible_for_reset = (
+        not email_verification_required()
+        or bool(status and status.verified_at)
+    )
+    if user and eligible_for_reset:
         try:
             issue_email_action_token(user, "reset")
         except RuntimeError:
