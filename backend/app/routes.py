@@ -456,10 +456,11 @@ def register():
     user = User(email=email)
     user.set_password(password)
     user.profile = Profile(name=str(data.get("name", "")).strip()[:60] or "New member")
-    if email_verification_required():
-        user.email_verification = EmailVerification(verified_at=None)
     db.session.add(user)
     try:
+        db.session.flush()
+        if email_verification_required():
+            db.session.add(EmailVerification(user_id=user.id, verified_at=None))
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
