@@ -24,7 +24,7 @@ The Android APK is built from the same frontend and published in [Releases](http
 This is a beta, not a production-ready dating service.
 
 - Real identity verification is not automatic. The app records a manual review request; a reviewer still needs a secure way to verify evidence.
-- Email verification and password reset are not connected to an email-delivery service.
+- New production accounts require email verification; password-reset emails are sent through the Brevo API. Existing accounts remain usable.
 - Push notifications and timed live Speed Dating are not implemented.
 - Profile photos are not stored in a dedicated secure upload service.
 - Average like/pass rates are measured separately for women and men: each user's likes divided by their likes plus passes, then averaged across users of each sex. Views without a decision do not count. Discovery rewards users whose mutually confirmed in-person meetings are at least 20% of their historical matches. Otherwise, the match-volume penalty begins after 20 matches plus five for every pair of confirmed meetings; maintaining the 20% ratio protects users even beyond 50 matches.
