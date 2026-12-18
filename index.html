@@ -1740,6 +1740,13 @@
       } else if (action === 'resend-verification' || action === 'forgot-password') {
         const email = ($('#apiEmail')?.value || '').trim();
         if (!email || !email.includes('@')) throw new Error('Enter your email address first.');
+        // A reset request never needs the current password. Clear it before
+        // the network round-trip so it cannot remain visible/autofilled while
+        // the confirmation screen is loading.
+        if (action === 'forgot-password') {
+          const passwordField = $('#apiPassword');
+          if (passwordField) passwordField.value = '';
+        }
         const endpoint = action === 'resend-verification' ? '/auth/email/resend' : '/auth/password/forgot';
         const data = await apiRequest(endpoint,{method:'POST',body:JSON.stringify({email})});
         apiAuthNotice = data.message;
