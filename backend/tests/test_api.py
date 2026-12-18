@@ -41,6 +41,10 @@ def test_render_configuration_rejects_development_secrets():
     with pytest.raises(RuntimeError, match="PostgreSQL"):
         validate_production_config(invalid, render_env)
 
+    unsafe_render_env = dict(render_env, ENABLE_UNSAFE_EMAIL_LOGIN="true")
+    with pytest.raises(RuntimeError, match="unsafe email login"):
+        validate_production_config(config, unsafe_render_env)
+
 
 def test_render_configuration_validation_is_skipped_for_tests_and_local_development():
     config = {
@@ -1987,3 +1991,14 @@ def test_message_history_uses_bounded_cursor_pagination(client):
     assert client.get(
         f"/api/matches/{match_id}/messages?before_id=1&after_id=2", headers=first
     ).status_code == 400
+
+
+def test_passwordless_email_login_is_unavailable_on_render_even_if_enabled(client, monkeypatch):
+    monkeypatch.setenv("RENDER_SERVICE_ID", "srv-test")
+    monkeypatch.setenv("ENABLE_UNSAFE_EMAIL_LOGIN", "true")
+    response = client.post("/api/auth/email", json={
+        "email": "must-not-login@example.com", "name": "Must Not Login",
+    })
+    assert response.status_code == 404
+    with client.application.app_context():
+        assert User.query.filter_by(email="must-not-login@example.com").first() is None

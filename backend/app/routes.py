@@ -564,7 +564,11 @@ def health():
 @api.post("/auth/email")
 def email_only_auth():
     """Temporary testing login: email is the sole identifier; not safe for public use."""
-    if os.getenv("ENABLE_UNSAFE_EMAIL_LOGIN", "false").lower() != "true":
+    # This passwordless testing route must never be available on a public
+    # production service, even if someone accidentally sets the feature flag.
+    if os.getenv("RENDER_SERVICE_ID") or os.getenv(
+        "ENABLE_UNSAFE_EMAIL_LOGIN", "false"
+    ).lower() != "true":
         return jsonify({"error": "This temporary login method is disabled."}), 404
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()

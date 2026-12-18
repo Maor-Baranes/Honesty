@@ -1409,7 +1409,6 @@
   let apiBlocks = [];
   let apiBalance = null;
   let apiPollBusy = false;
-  const apiChatHasOlder = Object.create(null);
   let apiError = '';
   let apiAuthNotice = '';
   let apiForgotMode = false;
@@ -1629,47 +1628,15 @@
     render();
   }
 
-  function apiMessageToView(message) {
-    return {
-      id: Number(message.id),
-      from: String(message.sender_id),
-      t: Date.parse(message.created_at) || now(),
-      text: message.body
-    };
-  }
-
   async function apiOpenMatchByKey(key) {
     const m = state.M[key];
     if (!m) return;
     apiActiveMatchId = m.apiId;
-    const data = await apiRequest('/matches/' + m.apiId + '/messages?limit=100');
-    state.MSGS[key] = (data.messages || []).map(apiMessageToView);
-    apiChatHasOlder[key] = !!data.has_more;
+    const data = await apiRequest('/matches/' + m.apiId + '/messages');
+    state.MSGS[key] = (data.messages || []).map(x => ({from:String(x.sender_id),t:Date.parse(x.created_at)||now(),text:x.body}));
     activeTab = 'matches';
     activeChatId = key;
     render();
-  }
-
-  async function apiLoadOlderMessages() {
-    const key = activeChatId, match = state.M[key], current = state.MSGS[key] || [];
-    if (!match || !current.length || !apiChatHasOlder[key]) return;
-    const oldestId = Number(current[0].id);
-    if (!oldestId) return;
-    const oldHeight = document.documentElement.scrollHeight;
-    const oldTop = window.scrollY;
-    const data = await apiRequest(
-      '/matches/' + match.apiId + '/messages?before_id=' + oldestId + '&limit=100'
-    );
-    const existing = new Set(current.map(message => Number(message.id)));
-    const older = (data.messages || []).map(apiMessageToView)
-      .filter(message => !existing.has(message.id));
-    state.MSGS[key] = older.concat(current);
-    apiChatHasOlder[key] = !!data.has_more;
-    render();
-    requestAnimationFrame(() => {
-      const heightDelta = document.documentElement.scrollHeight - oldHeight;
-      window.scrollTo(0, oldTop + heightDelta);
-    });
   }
 
   async function apiSyncAfterAction() {
@@ -1690,15 +1657,9 @@
     const key = activeChatId, match = state.M[key], input = $('#chatInput');
     const body = input ? input.value.trim() : '';
     if (!body || !match) return;
-    const sent = await apiRequest('/matches/' + match.apiId + '/messages',{
-      method:'POST',body:JSON.stringify({body})
-    });
-    if (!state.MSGS[key]) state.MSGS[key] = [];
-    state.MSGS[key].push({
-      id:Number(sent.id),from:String(state.uid),
-      t:Date.parse(sent.created_at)||now(),text:body
-    });
-    if (input) input.value = '';
+    await apiRequest('/matches/' + match.apiId + '/messages',{method:'POST',body:JSON.stringify({body})});
+    const data = await apiRequest('/matches/' + match.apiId + '/messages');
+    state.MSGS[key] = (data.messages || []).map(x => ({from:String(x.sender_id),t:Date.parse(x.created_at)||now(),text:x.body}));
     await apiLoadMatches(); apiSyncState();
     activeChatId = key;
     render();
@@ -1725,6 +1686,7 @@
       if (newMatches.length) apiNotify(newMatches.length === 1 ? "It's a match!" : 'You have new matches.');
       else if (newLikes.length) apiNotify(newLikes.length === 1 ? 'You received a new like.' : 'You received new likes.');
       if (chatKey) {
+        const oldMessageCount = (state.MSGS[chatKey] || []).length;
         const match = state.M[chatKey];
         if (!match) {
           activeChatId = null;
@@ -1735,19 +1697,10 @@
           render();
           return;
         }
-        const currentMessages = state.MSGS[chatKey] || [];
-        const lastMessageId = currentMessages.length
-          ? Number(currentMessages[currentMessages.length - 1].id) : 0;
-        const messageUrl = '/matches/' + match.apiId + '/messages' +
-          (lastMessageId ? '?after_id=' + lastMessageId + '&limit=200' : '?limit=100');
-        const data = await apiRequest(messageUrl);
-        const incoming = (data.messages || []).map(apiMessageToView);
-        if (!lastMessageId) apiChatHasOlder[chatKey] = !!data.has_more;
-        const seen = new Set(currentMessages.map(message => Number(message.id)));
-        const fresh = incoming.filter(message => !seen.has(message.id));
-        const next = currentMessages.concat(fresh);
-        const changed = fresh.length > 0;
-        if (changed) state.MSGS[chatKey] = next;
+        const data = await apiRequest('/matches/' + match.apiId + '/messages');
+        const next = (data.messages || []).map(x => ({from:String(x.sender_id),t:Date.parse(x.created_at)||now(),text:x.body}));
+        const changed = next.length !== oldMessageCount;
+        state.MSGS[chatKey] = next;
         const log = $('#log');
         if (changed && log) {
           const other = state.U[match.a === state.uid ? match.b : match.a];
@@ -2033,9 +1986,6 @@
           </div>
         ` : ''}
 
-        ${apiMode && apiChatHasOlder[activeChatId] ? `
-          <button type="button" class="ghost" style="width:auto;margin:8px auto" data-a="load_older_messages">Load older messages</button>
-        ` : ''}
         <div id="log">
           ${chatMsgs.length === 0 ? `<p style="text-align:center"><small>Say hello to ${esc(other.name)}. Remember their preferences: ${CONV_TOPICS.map(t => `${t.label} (${esc((other.firstConv || {})[t.key] || 'Prefer')})`).join(', ')}.</small></p>` : ''}
           ${chatMsgs.map(msg => `<div class="msg ${msg.from === state.uid ? 'mine' : ''}">${esc(msg.text)}</div>`).join('')}
@@ -2936,13 +2886,6 @@
       activeChatId = null;
       save();
       render();
-      return;
-    }
-
-    if (a === 'load_older_messages') {
-      if (apiMode && apiToken) {
-        apiLoadOlderMessages().catch(err => toast(err.message));
-      }
       return;
     }
 
