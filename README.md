@@ -31,6 +31,8 @@ This is a beta, not a production-ready dating service.
 - The live API depends on correct Render environment variables and a persistent PostgreSQL database. The frontend's configured API address alone does not prove that the service is healthy or correctly configured.
 - Admin review endpoints require a private `ADMIN_REVIEW_TOKEN`. Never place that token in the frontend.
 
+Production startup fails closed on Render if either signing secret is missing or still set to the development fallback, or if the database is not PostgreSQL. This prevents a misconfigured deployment from silently accepting forgeable tokens or using ephemeral SQLite storage.
+
 ## Development and checks
 
 - Backend: see [backend/README.md](./backend/README.md).

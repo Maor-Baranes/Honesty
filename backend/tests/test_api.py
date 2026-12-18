@@ -9,9 +9,49 @@ import pytest
 from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import create_app, db
+from app import create_app, db, validate_production_config
 from app.models import Block, EmailActionToken, EmailVerification, Match, MatchOutcome, Message, Profile, ProfileImpression, ProfileImpressionBackfill, Report, Swipe, User, VerificationRequest, utcnow
 from datetime import timedelta
+
+
+def test_render_configuration_rejects_development_secrets():
+    config = {
+        "SECRET_KEY": "a-production-secret-that-is-long-and-private",
+        "JWT_SECRET_KEY": "another-production-secret-that-is-long",
+        "SQLALCHEMY_DATABASE_URI": "postgresql+psycopg://user:pass@host/db",
+    }
+    render_env = {"RENDER_SERVICE_ID": "srv-test"}
+
+    assert validate_production_config(config, render_env) is True
+
+    for key in ("SECRET_KEY", "JWT_SECRET_KEY"):
+        invalid = dict(config)
+        invalid[key] = ""
+        with pytest.raises(RuntimeError, match=key):
+            validate_production_config(invalid, render_env)
+
+        invalid[key] = {
+            "SECRET_KEY": "dev-only-change-me",
+            "JWT_SECRET_KEY": "dev-jwt-only-change-me",
+        }[key]
+        with pytest.raises(RuntimeError, match=key):
+            validate_production_config(invalid, render_env)
+
+    invalid = dict(config, SQLALCHEMY_DATABASE_URI="sqlite:///honesty.db")
+    with pytest.raises(RuntimeError, match="PostgreSQL"):
+        validate_production_config(invalid, render_env)
+
+
+def test_render_configuration_validation_is_skipped_for_tests_and_local_development():
+    config = {
+        "TESTING": True,
+        "SECRET_KEY": "dev-only-change-me",
+        "JWT_SECRET_KEY": "dev-jwt-only-change-me",
+        "SQLALCHEMY_DATABASE_URI": "sqlite:///honesty.db",
+    }
+    assert validate_production_config(config, {"RENDER_SERVICE_ID": "srv-test"}) is True
+    config["TESTING"] = False
+    assert validate_production_config(config, {}) is True
 
 
 @pytest.fixture()

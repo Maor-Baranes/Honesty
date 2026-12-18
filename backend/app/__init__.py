@@ -58,6 +58,28 @@ def env_bool(name, default):
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def validate_production_config(config, environ=None):
+    """Fail closed on Render rather than silently using public development secrets."""
+    environ = os.environ if environ is None else environ
+    if environ.get("RENDER_SERVICE_ID") and not config.get("TESTING"):
+        required_secrets = {
+            "SECRET_KEY": "dev-only-change-me",
+            "JWT_SECRET_KEY": "dev-jwt-only-change-me",
+        }
+        for key, development_value in required_secrets.items():
+            value = config.get(key)
+            if not value or value == development_value:
+                raise RuntimeError(
+                    f"{key} must be explicitly configured with a production secret on Render."
+                )
+        database_uri = str(config.get("SQLALCHEMY_DATABASE_URI", ""))
+        if not database_uri.startswith("postgresql+"):
+            raise RuntimeError(
+                "DATABASE_URL must point to PostgreSQL on Render; SQLite is not persistent."
+            )
+    return True
+
+
 def create_app(test_config=None):
     app = Flask(__name__)
     database_url = os.getenv("DATABASE_URL", "sqlite:///honesty.db")
@@ -87,6 +109,7 @@ def create_app(test_config=None):
     )
     if test_config:
         app.config.update(test_config)
+    validate_production_config(app.config)
 
     db.init_app(app)
     migrate.init_app(app, db)
