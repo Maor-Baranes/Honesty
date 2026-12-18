@@ -1774,3 +1774,44 @@ def test_account_deletion_removes_personal_data_and_anonymizes_safety_reports(cl
         assert about_deleted_user.reported_user_id is None
         assert about_deleted_user.match_id is None
         assert about_deleted_user.description == "Report about deleted user"
+
+
+def test_message_rate_limit_is_per_account_across_rotating_ips():
+    app = create_app({
+        "TESTING": True,
+        "RATELIMIT_ENABLED": True,
+        "RATELIMIT_STORAGE_URI": "memory://",
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "EMAIL_VERIFICATION_REQUIRED": False,
+    })
+    with app.app_context():
+        db.create_all()
+    client = app.test_client()
+    a_id, a = create_user(client, "message-limit-a@example.com")
+    b_id, b = create_user(client, "message-limit-b@example.com")
+    set_profile(client, a, "m")
+    set_profile(client, b, "f")
+    client.post("/api/interactions", headers=a, json={"target_id": b_id, "action": "like"})
+    match = client.post("/api/interactions", headers=b, json={"target_id": a_id, "action": "like"})
+    match_id = match.get_json()["match"]["id"]
+
+    for index in range(30):
+        response = client.post(
+            f"/api/matches/{match_id}/messages",
+            headers=a,
+            json={"body": f"Message {index}"},
+            environ_base={"REMOTE_ADDR": f"192.0.2.{index + 1}"},
+        )
+        assert response.status_code == 201
+    blocked = client.post(
+        f"/api/matches/{match_id}/messages",
+        headers=a,
+        json={"body": "This should be rate limited"},
+        environ_base={"REMOTE_ADDR": "198.51.100.88"},
+    )
+    assert blocked.status_code == 429
+    with app.app_context():
+        db.session.remove()
+        db.drop_all()

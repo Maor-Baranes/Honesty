@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
-from flask_jwt_extended import JWTManager
+from flask_jwt_extended import JWTManager, get_jwt_identity
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 from flask_limiter import Limiter
@@ -24,6 +24,19 @@ def get_email_rate_limit_key():
     if not email:
         return get_client_ip()
     return "email:" + hashlib.sha256(email.encode("utf-8")).hexdigest()
+
+
+def get_authenticated_rate_limit_key():
+    # Keep authenticated write limits attached to the account, not its IP.
+    # Hash the identity so limiter storage does not expose account identifiers.
+    try:
+        identity = get_jwt_identity()
+    except (RuntimeError, Exception):
+        identity = None
+    if identity is None:
+        return get_client_ip()
+    digest = hashlib.sha256(str(identity).encode("utf-8")).hexdigest()
+    return "user:" + digest
 
 
 def get_client_ip():
