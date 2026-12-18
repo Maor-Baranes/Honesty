@@ -31,11 +31,11 @@ def is_allowed_profile_bio(value):
     """Enforce the no-social-links and no-hate rules on the server, not just the UI."""
     text = str(value or "")
     if re.search(
-        r"(instagram|insta\\b|ig:|tiktok|snapchat|snap:|twitter|x\\.com|onlyfans|telegram|t\\.me|whatsapp|wa\\.me|facebook|youtube|@[a-z0-9_.]{2,}|https?://|www\\.)",
+        r"(instagram|insta\b|ig:|tiktok|snapchat|snap:|twitter|x\.com|onlyfans|telegram|t\.me|whatsapp|wa\.me|facebook|youtube|@[a-z0-9_.]{2,}|https?://|www\.)",
         text, re.IGNORECASE,
     ):
         return False
-    if re.search(r"\\b(hate|kill all|subhuman|vermin|racial slur|death to)\\b",
+    if re.search(r"\b(hate|kill all|subhuman|vermin|racial slur|death to)\b",
                  text, re.IGNORECASE):
         return False
     return True
