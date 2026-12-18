@@ -619,6 +619,13 @@ def test_password_change_requires_current_password(client):
         "current_password": "correct-horse-battery", "new_password": "a-new-long-password"
     })
     assert changed.status_code == 200
+    assert client.get("/api/me", headers=headers).status_code == 401
+    relogin = client.post("/api/auth/login", json={
+        "email": "password-change@example.com", "password": "a-new-long-password"
+    })
+    assert relogin.status_code == 200
+    new_headers = {"Authorization": f"Bearer {relogin.get_json()['access_token']}"}
+    assert client.get("/api/me", headers=new_headers).status_code == 200
 
 
 def test_blocking_a_pending_like_releases_the_recipient_slot(client):
@@ -932,10 +939,15 @@ def test_brevo_email_verification_and_password_reset(client, monkeypatch):
         "email": "email-flow@example.com",
         "password": "correct-horse-battery",
     }).status_code == 401
-    assert client.post("/api/auth/login", json={
+    old_headers = {"Authorization": f"Bearer {login.get_json()['access_token']}"}
+    assert client.get("/api/me", headers=old_headers).status_code == 401
+    renewed_login = client.post("/api/auth/login", json={
         "email": "email-flow@example.com",
         "password": "a-different-secure-password",
-    }).status_code == 200
+    })
+    assert renewed_login.status_code == 200
+    new_headers = {"Authorization": f"Bearer {renewed_login.get_json()['access_token']}"}
+    assert client.get("/api/me", headers=new_headers).status_code == 200
 
     reused = client.post("/api/auth/password/reset", json={
         "token": reset_token,
