@@ -1832,13 +1832,27 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
     client = app.test_client()
     reporter_id, reporter = create_user(client, "report-limit@example.com")
     set_profile(client, reporter, "m")
+
+    def create_cohort_user(email, ip_index):
+        response = client.post("/api/auth/register", json={
+            "email": email, "password": "correct-horse-battery",
+            "name": email.split("@")[0],
+        }, environ_base={"REMOTE_ADDR": f"203.0.113.{ip_index}"})
+        assert response.status_code == 201, response.get_json()
+        data = response.get_json()
+        return data["user_id"], {"Authorization": f"Bearer {data['access_token']}"}
+
     # Keep the discovery cohort balanced so all six target profiles are eligible.
     for index in range(5):
-        _, extra_male = create_user(client, f"report-cohort-male-{index}@example.com")
+        _, extra_male = create_cohort_user(
+            f"report-cohort-male-{index}@example.com", index + 1
+        )
         set_profile(client, extra_male, "m")
     targets = []
     for index in range(6):
-        target_id, target = create_user(client, f"report-target-{index}@example.com")
+        target_id, target = create_cohort_user(
+            f"report-target-{index}@example.com", index + 6
+        )
         set_profile(client, target, "f")
         targets.append((target_id, target))
 
