@@ -91,7 +91,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Install app tools
         run: npm install
       - name: Generate web app icons
@@ -104,14 +104,16 @@ jobs:
         run: npm run generate:icons
       - name: Sync app into Android project
         run: npx cap sync android
-      - name: Configure Android release signing
+      - name: Prepare Android release configuration
         id: android-signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: node scripts/configure-android-signing.mjs
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+        run: node scripts/prepare-android-release.mjs
       - name: Build Android packages
         working-directory: android
         run: ./gradlew assembleDebug bundleRelease

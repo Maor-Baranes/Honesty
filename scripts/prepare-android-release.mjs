@@ -1,5 +1,29 @@
 import { appendFile, mkdir, writeFile, readFile } from 'node:fs/promises';
 
+const patch = async (path, replacements) => {
+  let content = await readFile(path, 'utf8');
+  for (const [pattern, replacement, label] of replacements) {
+    if (!pattern.test(content)) throw new Error('Could not safely apply Android release setting: ' + label);
+    content = content.replace(pattern, replacement);
+  }
+  await writeFile(path, content);
+};
+
+await patch('android/variables.gradle', [
+  [/compileSdkVersion\s*=\s*35\b/, 'compileSdkVersion = 36', 'compile SDK 36'],
+  [/targetSdkVersion\s*=\s*35\b/, 'targetSdkVersion = 36', 'target SDK 36'],
+]);
+await patch('android/build.gradle', [
+  [/classpath\s+'com\.android\.tools\.build:gradle:8\.7\.2'/, "classpath 'com.android.tools.build:gradle:8.10.1'", 'Android Gradle Plugin 8.10.1'],
+]);
+await patch('android/gradle/wrapper/gradle-wrapper.properties', [
+  [/gradle-8\.11\.1-all\.zip/, 'gradle-8.11.1-all.zip', 'Gradle 8.11.1 compatibility'],
+]);
+await patch('android/app/build.gradle', [
+  [/versionCode\s+1\b/, "versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE') ?: '1')", 'monotonic Android version code'],
+  [/versionName\s+"1\.0"/, 'versionName "1.0.0"', 'Android version name'],
+]);
+
 const names = [
   'ANDROID_KEYSTORE_BASE64',
   'ANDROID_KEYSTORE_PASSWORD',
@@ -12,7 +36,7 @@ const outputFile = process.env.GITHUB_OUTPUT;
 
 if (present.length === 0) {
   if (outputFile) await appendFile(outputFile, 'signed=false\n');
-  console.log('No Android upload key configured; the release AAB will remain unsigned.');
+  console.log('Android 16 release configuration prepared. No upload key configured; AAB remains unsigned.');
   process.exit(0);
 }
 if (present.length !== names.length) {
@@ -57,4 +81,4 @@ gradle = gradle.replace(
 );
 await writeFile('android/app/build.gradle', gradle);
 if (outputFile) await appendFile(outputFile, 'signed=true\n');
-console.log('Android release signing configured. The keystore remains outside version control.');
+console.log('Android 16 release configuration and upload-key signing are ready. The keystore remains outside version control.');
