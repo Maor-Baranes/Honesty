@@ -1395,6 +1395,10 @@ def delete_account():
             Match.user_low_id == user_id, Match.user_high_id == user_id
         )).all()]
         if match_ids:
+            # Preserve moderation/audit reports while removing their match link.
+            Report.query.filter(Report.match_id.in_(match_ids)).update(
+                {Report.match_id: None}, synchronize_session=False
+            )
             MatchOutcome.query.filter(MatchOutcome.match_id.in_(match_ids)).delete(synchronize_session=False)
             Message.query.filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
         MatchOutcome.query.filter_by(user_id=user_id).delete(synchronize_session=False)
@@ -1408,6 +1412,8 @@ def delete_account():
         Report.query.filter(Report.reporter_id == user_id).update({Report.reporter_id: None}, synchronize_session=False)
         Report.query.filter(Report.reported_user_id == user_id).update({Report.reported_user_id: None}, synchronize_session=False)
         VerificationRequest.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+        EmailVerification.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+        EmailActionToken.query.filter_by(user_id=user_id).delete(synchronize_session=False)
         db.session.delete(user)
         db.session.commit()
         return jsonify({"status": "deleted"})
