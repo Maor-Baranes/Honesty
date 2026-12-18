@@ -642,8 +642,9 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
     assert response.status_code == 201
     with client.application.app_context():
         assert Report.query.count() == 1
-        db.session.add(ProfileImpression(viewer_id=reporter_id, profile_id=reported_id))
-        db.session.commit()
+        assert ProfileImpression.query.filter_by(
+            viewer_id=reporter_id, profile_id=reported_id
+        ).count() == 1
     monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
     queue = client.get("/api/admin/reports", headers={"X-Admin-Token": "test-admin-token"})
     assert len(queue.get_json()["reports"]) == 1
