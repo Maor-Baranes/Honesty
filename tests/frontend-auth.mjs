@@ -347,10 +347,12 @@ try {
   await moderationPage.waitForFunction(() => document.querySelector("#reportQueue").innerText.includes("No open reports."));
   assert.deepEqual(reportReviewPayload,{status:"reviewed"});
   assert.equal(moderationTokenHeader,"moderation-test-secret");
-  await moderationPage.locator("#verification-note-5").fill("Reviewed manually.");
-  await moderationPage.getByRole("button",{name:"Approve"}).click();
+  assert.equal(await moderationPage.getByRole("button",{name:"Approve"}).count(),0,
+    "The moderation console must not approve identity without evidence collection.");
+  await moderationPage.locator("#verification-note-5").fill("No evidence was submitted.");
+  await moderationPage.getByRole("button",{name:"Reject request"}).click();
   await moderationPage.waitForFunction(() => document.querySelector("#verificationQueue").innerText.includes("No open verifications."));
-  assert.deepEqual(verificationReviewPayload,{status:"approved",note:"Reviewed manually."});
+  assert.deepEqual(verificationReviewPayload,{status:"rejected",note:"No evidence was submitted."});
   assert.equal(await moderationPage.evaluate(() => sessionStorage.getItem("honesty_admin_token_session")),"moderation-test-secret");
   await moderationPage.getByRole("button",{name:"Clear token"}).click();
   assert.equal(await moderationPage.evaluate(() => sessionStorage.getItem("honesty_admin_token_session")),null);
