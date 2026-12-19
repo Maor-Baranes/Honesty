@@ -212,10 +212,10 @@ def like_pass_metrics(profile_ids=None, viewer_id=None):
     # unweighted means of individual rates; users with no decisions are omitted.
     # Impressions and discovery exposure never enter this metric.
     decision_query = db.session.query(
-        Swipe.from_user_id,
-        Swipe.action,
-        func.count(Swipe.id),
-    ).group_by(Swipe.from_user_id, Swipe.action)
+        Swipe.from_user_id.label("user_id"),
+        func.sum(case((Swipe.action == "like", 1), else_=0)).label("likes"),
+        func.sum(case((Swipe.action == "pass", 1), else_=0)).label("passes"),
+    ).group_by(Swipe.from_user_id)
     if profile_ids is not None:
         ids = list(profile_ids)
         if not ids:
@@ -228,27 +228,30 @@ def like_pass_metrics(profile_ids=None, viewer_id=None):
             }
         decision_query = decision_query.filter(Swipe.from_user_id.in_(ids))
 
-    decisions = {}
-    for user_id, action, count in decision_query.all():
-        row = decisions.setdefault(user_id, {"likes": 0, "passes": 0})
-        if action == "like":
-            row["likes"] += count
-        elif action == "pass":
-            row["passes"] += count
+    decisions = decision_query.subquery()
+    # Fetch only the sex-bearing JSON and aggregate counts needed for this
+    # metric. Avoid materializing every Profile model and all its photo/bio
+    # columns on each Discovery refresh.
+    rows = db.session.query(
+        Profile.user_id, Profile.details, decisions.c.likes, decisions.c.passes
+    ).join(decisions, decisions.c.user_id == Profile.user_id).all()
 
-    profiles = Profile.query.filter(Profile.user_id.in_(list(decisions))).all() if decisions else []
     rates = {"f": [], "m": []}
     all_rates = []
-    for profile in profiles:
-        row = decisions.get(profile.user_id, {})
-        total = row.get("likes", 0) + row.get("passes", 0)
+    viewer_rate = None
+    for user_id, details, likes, passes in rows:
+        likes = int(likes or 0)
+        passes = int(passes or 0)
+        total = likes + passes
         if not total:
             continue
-        rate = 100.0 * row.get("likes", 0) / total
+        rate = 100.0 * likes / total
         all_rates.append(rate)
-        sex = (profile.details or {}).get("sex")
+        sex = (details or {}).get("sex")
         if sex in rates:
             rates[sex].append(rate)
+        if viewer_id is not None and user_id == viewer_id:
+            viewer_rate = rate
 
     female_count = len(rates["f"])
     male_count = len(rates["m"])
@@ -256,13 +259,7 @@ def like_pass_metrics(profile_ids=None, viewer_id=None):
         "everyone_average": round(sum(all_rates) / len(all_rates), 2) if all_rates else None,
         "female_average": round(sum(rates["f"]) / female_count, 2) if female_count else None,
         "male_average": round(sum(rates["m"]) / male_count, 2) if male_count else None,
-        "you_rate": (
-            round(100.0 * decisions[viewer_id]["likes"] /
-                  (decisions[viewer_id]["likes"] + decisions[viewer_id]["passes"]), 2)
-            if viewer_id in decisions and
-               decisions[viewer_id]["likes"] + decisions[viewer_id]["passes"] > 0
-            else None
-        ),
+        "you_rate": round(viewer_rate, 2) if viewer_rate is not None else None,
         "everyone_users_counted": len(all_rates),
         "female_users_counted": female_count,
         "male_users_counted": male_count,
