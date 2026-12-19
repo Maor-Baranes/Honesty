@@ -100,7 +100,7 @@ jobs:
       - name: Install app tools
         run: npm install
       - name: Audit JavaScript dependencies
-        run: npm audit --audit-level=high
+        run: npm run audit:dependencies
       - name: Generate web app icons
         run: npm run generate:icons
       - name: Prepare web app
