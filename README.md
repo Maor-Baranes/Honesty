@@ -58,3 +58,12 @@ Production startup fails closed on Render if either signing secret is missing or
 - Before using it, configure a strong `ADMIN_REVIEW_TOKEN` secret in the Render service environment. The console does not contain that secret; it stores a reviewer-entered token only in the current browser tab's session storage and provides a clear-token action.
 - The queue APIs are cursor-paginated and return at most 100 records per request. The console loads 50 at a time.
 - Verification requests currently contain method/status metadata only. The console cannot inspect identity documents or selfie evidence because the app does not collect them.
+
+
+## Google Play preparation
+
+- Listing copy and screenshot plan: [PLAY_STORE_LISTING.md](./PLAY_STORE_LISTING.md).
+- Decisions intentionally deferred until the owner is available: [RELEASE_DECISIONS.md](./RELEASE_DECISIONS.md).
+- External account deletion request page: https://maor-baranes.github.io/Honesty/delete-account.html.
+- Private moderation console: https://maor-baranes.github.io/Honesty/moderation.html. It requires the Render `ADMIN_REVIEW_TOKEN` environment secret.
+- The Android release workflow builds and verifies a signed AAB. It does not upload to Google Play.

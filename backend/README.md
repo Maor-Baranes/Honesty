@@ -62,3 +62,12 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - **Production readiness:** verify Render secrets, PostgreSQL persistence, backups, logs, abuse response and end-to-end behavior before public launch.
 
 The full backend suite runs in GitHub Actions, with an additional PostgreSQL concurrency test for the five-slot row-lock guarantee. Passing tests do not replace deployment verification or a production security review.
+
+
+## Production operations
+
+- `FRONTEND_DELETE_URL` optionally overrides the public account-deletion confirmation page. Default: `https://maor-baranes.github.io/Honesty/delete-account.html`.
+- `ADMIN_REVIEW_TOKEN` enables the private moderation endpoints used by `/moderation.html`. Keep it only in Render's environment settings; never commit it or place it in a URL.
+- `CORS_ORIGINS` controls public web origins. The app also allows Capacitor's local origins `https://localhost` (Android) and `capacitor://localhost` (iOS) so the native WebView can reach the API.
+- `RATELIMIT_STORAGE_URI` defaults to `memory://`. This is suitable only while the service runs as a single process/instance; configure shared Redis/Valkey storage before horizontal scaling so account/IP limits remain consistent.
+- Account deletion can be requested without signing in through the external page. A hashed, single-use email token expires after 24 hours and uses the same cleanup routine as in-app deletion.
