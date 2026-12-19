@@ -1723,8 +1723,8 @@ def test_legacy_account_without_verification_row_can_resend_and_verify_email(cli
 
     from app import routes
     monkeypatch.setattr(routes, "send_transactional_email", fake_send)
-    client.application.config["EMAIL_VERIFICATION_REQUIRED"] = True
     user_id, _ = create_user(client, "legacy-resend@example.com")
+    client.application.config["EMAIL_VERIFICATION_REQUIRED"] = True
 
     with client.application.app_context():
         assert db.session.get(EmailVerification, user_id) is None
