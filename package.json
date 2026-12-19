@@ -13,7 +13,7 @@
     "test:frontend": "node tests/frontend-auth.mjs",
     "android:prepare-release": "node scripts/prepare-android-release.mjs",
     "android:check-compatibility": "node scripts/check-android-compatibility.mjs",
-    "audit:dependencies": "npm audit --audit-level=high"
+    "audit:dependencies": "npm audit --audit-level=high && npm ls tar"
   },
   "dependencies": {
     "@capacitor/core": "7.6.11"
