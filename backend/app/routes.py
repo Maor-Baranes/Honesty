@@ -319,14 +319,19 @@ def balanced_discovery_ids(viewer_id):
     # Only the largest equal-sized cohort (oldest complete visible profiles) is
     # discoverable. Surplus profiles remain registered but are not exposed until
     # the smaller side catches up.
-    profiles = Profile.query.join(User, User.id == Profile.user_id).filter(
+    # Cohort membership needs only the ID and sex-bearing details JSON.
+    # Avoid loading every visible user's photos, preferences and bio just to
+    # calculate the balanced pool; the selected profile cards are loaded later.
+    profiles = db.session.query(
+        Profile.user_id, Profile.details
+    ).join(User, User.id == Profile.user_id).filter(
         Profile.is_visible.is_(True),
     ).order_by(User.created_at.asc(), Profile.user_id.asc()).all()
     eligible = {"f": [], "m": []}
-    for profile in profiles:
-        sex = (profile.details or {}).get("sex")
+    for user_id, details in profiles:
+        sex = (details or {}).get("sex")
         if sex in eligible:
-            eligible[sex].append(profile.user_id)
+            eligible[sex].append(user_id)
     cohort_size = min(len(eligible["f"]), len(eligible["m"]))
     return set(eligible["f"][:cohort_size] + eligible["m"][:cohort_size])
 
