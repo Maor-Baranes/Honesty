@@ -36,7 +36,7 @@ header{margin-bottom:18px}footer{border-top:1px solid var(--line);margin-top:36p
 <div id="reportQueue" class="queue"><div class="empty">Connect to load reports.</div></div>
 <button id="moreReports" class="secondary" type="button" hidden>Load more reports</button></section>
 <section aria-labelledby="verification-title"><h2 id="verification-title">Verification requests</h2>
-<p class="muted">The current app collects a selected method and request metadata only. It does not upload identity documents or selfie evidence.</p>
+<p class="muted">Identity verification is currently unavailable. The app does not collect identity documents or selfie evidence, so pending legacy requests cannot be approved and no verified badge can be issued. Reviewers may reject old requests.</p>
 <div id="verificationQueue" class="queue"><div class="empty">Connect to load requests.</div></div>
 <button id="moreVerifications" class="secondary" type="button" hidden>Load more requests</button></section>
 <footer>Honesty moderation console. Do not share the admin token. Clear the token before leaving a shared device.</footer>
@@ -97,12 +97,10 @@ header{margin-bottom:18px}footer{border-top:1px solid var(--line);margin-top:36p
     field(card,"Submitted",item.submitted_at?new Date(item.submitted_at).toLocaleString():"—");
     const note=el("textarea"); note.id="verification-note-"+item.id;
     note.setAttribute("aria-label","Reviewer note for verification "+item.id);
-    note.placeholder="Required when approving; optional when rejecting.";
+    note.placeholder="Optional reviewer note for closing this request.";
     const actions=el("div","actions"); actions.append(note);
-    for(const [value,label,cls] of [["approved","Approve",""],["rejected","Reject","danger"]]) {
-      const button=el("button",cls,label); button.type="button";
-      button.addEventListener("click",()=>reviewVerification(item.id,value)); actions.append(button);
-    }
+    const button=el("button","danger","Reject request"); button.type="button";
+    button.addEventListener("click",()=>reviewVerification(item.id,"rejected")); actions.append(button);
     card.append(actions); return card;
   }
   async function loadQueue(kind,append=false) {
@@ -133,7 +131,7 @@ header{margin-bottom:18px}footer{border-top:1px solid var(--line);margin-top:36p
   }
   async function reviewVerification(id,decision) {
     const note=$("#verification-note-"+id)?.value.trim()||"";
-    if(decision==="approved"&&!note){status("A reviewer note is required before approving verification.",true);return;}
+    if(decision==="approved"){status("Approval is disabled until secure identity evidence collection is implemented.",true);return;}
     try {await api("/admin/verifications/"+id,"POST",{status:decision,note});status("Verification #"+id+" "+decision+".");await loadQueue("verifications");}
     catch(error){status(error.message,true);}
   }

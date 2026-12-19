@@ -17,7 +17,7 @@ These items are intentionally recorded for the next owner review. No legal or pr
 
 ## Identity verification and moderation
 
-8. The verification form currently records only a selected method, request status and reviewer note. It does not securely collect ID/passport images or selfie evidence. Decide whether to build an evidence-upload and review process or disable/rename the verification choices until it exists.
+8. Identity verification is currently disabled in the app. Decide whether to integrate a reputable verification provider or build a secure evidence-upload and review process before re-enabling requests or badges.
 9. Configure a strong `ADMIN_REVIEW_TOKEN` in Render before using the moderation console. The token must remain outside Git and URLs.
 10. Decide who will review safety reports and verification requests, and how quickly reports should be handled.
 

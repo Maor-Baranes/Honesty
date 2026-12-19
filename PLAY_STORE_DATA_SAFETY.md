@@ -13,7 +13,7 @@
 | Photos and videos | Up to two profile photos, normalized to JPEG and stripped of EXIF | Profile display |
 | Messages | Chat messages between matched users | Messaging |
 | App activity | Likes, passes, matches, blocks, reports and match outcomes | Matching, safety and service operation |
-| Verification metadata | Selected method, request status and reviewer note | Manual review workflow |
+| Legacy verification metadata | Older selected method, request status and reviewer note; new requests are disabled | Historical records only |
 | Technical data | Request IP used for rate limiting; hosting providers may process request logs | Security and service operation |
 
 ## Data shared
@@ -49,7 +49,7 @@
 2. Add the operator's legal name and confirm the governing-law jurisdiction.
 3. Confirm the hosting region, provider log retention and encryption-at-rest details for the Render database.
 4. Decide and implement a retention period for anonymized safety reports, or explicitly approve the current indefinite retention.
-5. Do not describe identity verification as completed or automated. The current form records the selected method and request status only; secure evidence collection and review are not integrated.
+5. Identity verification is disabled in the current release. Do not advertise or enable badges until secure evidence collection and review are implemented and tested.
 6. Review the Google Fonts dependency or self-host the font files if you do not want font requests to disclose technical connection information to Google.
 7. Reconcile these notes with the exact answers selected in the Play Console Data Safety form before release.
 

@@ -30,7 +30,7 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - `GET /api/matches/history`, `POST /api/matches/:id/outcome` — past conversations and private outcome tracking (`met` / `did_not_work`). A successful match requires both participants to report `met`.
 - `POST /api/users/:id/block`, `DELETE /api/users/:id/block`, `GET /api/blocks` — block and unblock.
 - `POST /api/reports` — submit a safety report.
-- `POST /api/verification/request` — request manual identity review.
+- `POST /api/verification/request` — currently returns 503; identity verification is disabled until secure evidence collection is implemented.
 - `GET /api/admin/reports`, `POST /api/admin/reports/:id`, `GET /api/admin/verifications`, `POST /api/admin/verifications/:id` — private review endpoints requiring `X-Admin-Token: ADMIN_REVIEW_TOKEN`.
 
 ## Enforced product rules
@@ -46,7 +46,7 @@ Health check: `/api/health` (returns 503 if the database cannot execute a query)
 - Selected must-have traits are required. Red-flag conflicts are checked in both directions.
 - Blocked pairs cannot discover or interact with one another; blocking ends an active match.
 - Reports enter a private queue. An administrator actioning a report suspends the account, invalidates its sessions, hides its profile, ends its active matches, and removes its swipes so it cannot occupy other users' slots.
-- Verification cannot be self-granted. Approval is restricted to the private reviewer endpoint and requires a reviewer note. Requests currently create a manual queue item only; the app does not collect ID or liveness evidence.
+- Identity verification is currently unavailable. The API rejects new requests and the moderation endpoint cannot approve legacy metadata-only requests. No badge is issued without a future secure evidence-collection and review workflow.
 - Passwords are hashed; deleted-account tokens are rejected; authentication and reports are rate-limited.
 - Match expiry uses server timestamps. Expired matches are swept in batches during API traffic, and are also excluded from slot counts immediately; no paid scheduler is required. The frontend polls for likes, matches and chat updates while open, with optional browser alerts; this is not background push notification delivery.
 - Interactions, chat messages, verification requests and administrative review endpoints have route-specific rate limits. Account deletion requires password confirmation.

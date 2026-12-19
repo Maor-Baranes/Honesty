@@ -1182,8 +1182,6 @@
 
   function renderProfileForm(isNew) {
     const bioErr = validateBio(D.about);
-    const skipVerify = D.verifyMethod === 'Skip for now (Unverified badge)';
-    const verificationStatus = D.verificationStatus || (D.verifyConfirmed ? 'approved' : 'unverified');
     return `
       ${isNew ? `
         <div class="panel" style="border-color:var(--ac)">
@@ -1207,21 +1205,10 @@
         <small>Name, age, and sex cannot be changed later.</small>
       ` : ''}
 
-      <h3>Identity Verification / Confirmation</h3>
+      <h3>Identity Verification</h3>
       <div class="panel">
-        <small>Request a manual identity review. A badge is granted only after a reviewer checks valid evidence.</small>
-        <select data-f="verifyMethod" aria-label="Identity Verification Method">
-          <option value="Live Selfie Liveness Check" ${D.verifyMethod === 'Live Selfie Liveness Check' ? 'selected' : ''}>Live Selfie Liveness Check</option>
-          <option value="Government ID / Passport Verification" ${D.verifyMethod === 'Government ID / Passport Verification' ? 'selected' : ''}>Government ID / Passport Verification</option>
-          <option value="Skip for now (Unverified badge)" ${D.verifyMethod === 'Skip for now (Unverified badge)' ? 'selected' : ''}>Skip for now (Unverified badge)</option>
-        </select>
-        <div style="margin-top:8px">
-          <b class="tag ${verificationStatus === 'approved' ? 'ver' : ''}">${verificationStatus === 'approved' ? 'Verified' : verificationStatus === 'pending' ? 'Verification pending' : verificationStatus === 'rejected' ? 'Verification rejected' : 'Unverified'}</b>
-          <small style="display:block;margin-top:6px">${apiMode ? 'This creates a manual review request; ID or selfie evidence is not collected in-app yet.' : 'Demo verification is simulated and does not verify a real identity.'}</small>
-          ${!skipVerify && verificationStatus !== 'approved' ? (apiMode
-            ? '<button type="button" class="rules-pill" style="margin-top:8px" data-api="request-verification">Submit verification request</button>'
-            : '<button type="button" class="rules-pill" style="margin-top:8px" data-a="confirm_id">Simulate verification (demo)</button>') : ''}
-        </div>
+        <b class="tag">Unavailable</b>
+        <small style="display:block;margin-top:6px">Identity verification is not available yet. Honesty does not currently collect identity documents or selfie evidence, so no verified badge can be issued. Do not send identity documents through the app.</small>
       </div>
 
       <h3>Reason for being here</h3>
