@@ -99,8 +99,6 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Install app tools
         run: npm install
-      - name: Apply compatible JavaScript dependency security fixes
-        run: npm audit fix
       - name: Audit JavaScript dependencies
         run: npm audit --audit-level=high
       - name: Generate web app icons
