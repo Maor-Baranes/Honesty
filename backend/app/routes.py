@@ -639,13 +639,20 @@ def send_transactional_email(recipient, subject, html_content, text_content):
 def issue_email_action_token(user, purpose):
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-    lifetime = timedelta(hours=24) if purpose == "verify" else timedelta(hours=1)
+    lifetime = timedelta(hours=24) if purpose in ("verify", "delete") else timedelta(hours=1)
 
-    frontend = os.getenv(
-        "FRONTEND_URL", "https://maor-baranes.github.io/Honesty/"
-    ).strip()
+    if purpose == "delete":
+        frontend = os.getenv(
+            "FRONTEND_DELETE_URL",
+            "https://maor-baranes.github.io/Honesty/delete-account.html",
+        ).strip()
+        parameter = "token"
+    else:
+        frontend = os.getenv(
+            "FRONTEND_URL", "https://maor-baranes.github.io/Honesty/"
+        ).strip()
+        parameter = "verify_email" if purpose == "verify" else "reset_password"
     separator = "&" if "?" in frontend else "?"
-    parameter = "verify_email" if purpose == "verify" else "reset_password"
     link = f"{frontend}{separator}{parameter}={raw_token}"
     safe_link = html.escape(link, quote=True)
     if purpose == "verify":
@@ -653,6 +660,11 @@ def issue_email_action_token(user, purpose):
         heading = "Verify your email"
         message = "Confirm your email address to activate your Honesty account."
         button = "Verify email"
+    elif purpose == "delete":
+        subject = "Confirm your Honesty account deletion"
+        heading = "Confirm account deletion"
+        message = "Confirm this request to permanently delete your Honesty account and associated data."
+        button = "Delete my account"
     else:
         subject = "Reset your Honesty password"
         heading = "Reset your password"
@@ -841,6 +853,29 @@ def forgot_password():
         except RuntimeError:
             current_app.logger.exception("Password reset email failed for user %s", user.id)
     return jsonify({"message": "If an eligible account exists, a password-reset email will be sent shortly."})
+
+
+@api.post("/auth/account-deletion/request")
+@limiter.limit("3 per hour")
+@limiter.limit("2 per hour", key_func=__import__("app").get_email_rate_limit_key)
+def request_account_deletion():
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    if "@" in email and len(email) <= 254:
+        user = db.session.execute(
+            select(User).where(User.email == email).with_for_update()
+        ).scalars().first()
+        if user:
+            try:
+                issue_email_action_token(user, "delete")
+            except RuntimeError:
+                # Keep the response identical for known and unknown addresses.
+                current_app.logger.exception(
+                    "Account deletion email could not be sent for user %s", user.id
+                )
+    return jsonify({
+        "message": "If an account with that email exists, a confirmation link will be sent shortly."
+    })
 
 
 @api.post("/auth/password/reset")
@@ -1683,6 +1718,35 @@ def review_verification(request_id):
     return jsonify({"status": row.status})
 
 
+def delete_user_account(user):
+    user_id = user.id
+    match_ids = [row.id for row in Match.query.filter(or_(
+        Match.user_low_id == user_id, Match.user_high_id == user_id
+    )).all()]
+    if match_ids:
+        # Preserve moderation/audit reports while removing their match link.
+        Report.query.filter(Report.match_id.in_(match_ids)).update(
+            {Report.match_id: None}, synchronize_session=False
+        )
+        MatchOutcome.query.filter(MatchOutcome.match_id.in_(match_ids)).delete(synchronize_session=False)
+        Message.query.filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
+    MatchOutcome.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+    Match.query.filter(or_(Match.user_low_id == user_id, Match.user_high_id == user_id)).delete(synchronize_session=False)
+    Swipe.query.filter(or_(Swipe.from_user_id == user_id, Swipe.to_user_id == user_id)).delete(synchronize_session=False)
+    ProfileImpression.query.filter(or_(
+        ProfileImpression.viewer_id == user_id,
+        ProfileImpression.profile_id == user_id,
+    )).delete(synchronize_session=False)
+    Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id)).delete(synchronize_session=False)
+    Report.query.filter(Report.reporter_id == user_id).update({Report.reporter_id: None}, synchronize_session=False)
+    Report.query.filter(Report.reported_user_id == user_id).update({Report.reported_user_id: None}, synchronize_session=False)
+    VerificationRequest.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+    EmailVerification.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+    EmailActionToken.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+    db.session.delete(user)
+    db.session.commit()
+
+
 @api.delete("/me")
 @jwt_required()
 @limiter.limit("3 per hour")
@@ -1703,31 +1767,40 @@ def delete_account():
         if not user.check_password(str(data.get("password", ""))):
             db.session.rollback()
             return jsonify({"error": "Enter your current password to delete this account."}), 401
-        match_ids = [row.id for row in Match.query.filter(or_(
-            Match.user_low_id == user_id, Match.user_high_id == user_id
-        )).all()]
-        if match_ids:
-            # Preserve moderation/audit reports while removing their match link.
-            Report.query.filter(Report.match_id.in_(match_ids)).update(
-                {Report.match_id: None}, synchronize_session=False
-            )
-            MatchOutcome.query.filter(MatchOutcome.match_id.in_(match_ids)).delete(synchronize_session=False)
-            Message.query.filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
-        MatchOutcome.query.filter_by(user_id=user_id).delete(synchronize_session=False)
-        Match.query.filter(or_(Match.user_low_id == user_id, Match.user_high_id == user_id)).delete(synchronize_session=False)
-        Swipe.query.filter(or_(Swipe.from_user_id == user_id, Swipe.to_user_id == user_id)).delete(synchronize_session=False)
-        ProfileImpression.query.filter(or_(
-            ProfileImpression.viewer_id == user_id,
-            ProfileImpression.profile_id == user_id,
-        )).delete(synchronize_session=False)
-        Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id)).delete(synchronize_session=False)
-        Report.query.filter(Report.reporter_id == user_id).update({Report.reporter_id: None}, synchronize_session=False)
-        Report.query.filter(Report.reported_user_id == user_id).update({Report.reported_user_id: None}, synchronize_session=False)
-        VerificationRequest.query.filter_by(user_id=user_id).delete(synchronize_session=False)
-        EmailVerification.query.filter_by(user_id=user_id).delete(synchronize_session=False)
-        EmailActionToken.query.filter_by(user_id=user_id).delete(synchronize_session=False)
-        db.session.delete(user)
-        db.session.commit()
+        delete_user_account(user)
+        return jsonify({"status": "deleted"})
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+@api.post("/auth/account-deletion/confirm")
+@limiter.limit("5 per hour")
+def confirm_account_deletion():
+    data = request.get_json(silent=True) or {}
+    raw_token = str(data.get("token", "")).strip()
+    if not raw_token or len(raw_token) > 256:
+        return jsonify({"error": "This account-deletion link is invalid or expired."}), 400
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    initial = EmailActionToken.query.filter_by(
+        token_hash=token_hash, purpose="delete", consumed_at=None
+    ).first()
+    if not initial or as_utc(initial.expires_at) <= utcnow():
+        return jsonify({"error": "This account-deletion link is invalid or expired."}), 400
+    try:
+        # Keep the same User -> EmailActionToken lock order as other account
+        # lifecycle operations, and re-check the token after acquiring locks.
+        user = db.session.execute(
+            select(User).where(User.id == initial.user_id).with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalars().first()
+        action = EmailActionToken.query.filter_by(
+            id=initial.id, token_hash=token_hash, purpose="delete", consumed_at=None
+        ).with_for_update().first()
+        if not user or not action or as_utc(action.expires_at) <= utcnow():
+            db.session.rollback()
+            return jsonify({"error": "This account-deletion link is invalid or expired."}), 400
+        delete_user_account(user)
         return jsonify({"status": "deleted"})
     except Exception:
         db.session.rollback()

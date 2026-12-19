@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="description" content="Request permanent deletion of your Honesty account and associated data.">
+<title>Delete your Honesty account</title>
+<style>
+:root{color-scheme:light;--bg:#fbf5ed;--ink:#34291f;--muted:#6e6255;--accent:#8f3d0b;--line:#d7c7b5;--card:#fff;--danger:#9e2f25}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:650px;margin:0 auto;padding:34px 18px 64px}h1{font-size:clamp(28px,6vw,38px);line-height:1.2;margin:0 0 12px}
+p{max-width:68ch}.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:22px 0}
+label{display:block;font-weight:650;margin:12px 0 6px}input{width:100%;padding:12px;border:1px solid #897c6e;border-radius:8px;font:inherit}
+button{margin-top:14px;border:0;border-radius:8px;padding:12px 16px;background:var(--danger);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #1b5c9b;outline-offset:3px}
+a{color:var(--accent)}.status{min-height:28px;margin-top:12px}.muted{color:var(--muted)}.warning{background:#fff0e7;border-left:4px solid var(--danger);padding:12px 14px;border-radius:6px}
+[hidden]{display:none!important}
+</style></head>
+<body><main>
+<h1>Delete your Honesty account</h1>
+<p>This page lets you request permanent deletion even if you cannot sign in to the app.</p>
+<section id="requestPanel" class="panel">
+<h2>Request a deletion link</h2>
+<p>Enter the email address associated with your account. If an account exists, we will send a one-time confirmation link to that address. For privacy, the page will show the same response whether or not the email is registered.</p>
+<form id="requestForm">
+<label for="email">Account email address</label>
+<input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+<button type="submit">Send deletion link</button>
+</form></section>
+<section id="confirmPanel" class="panel" hidden>
+<h2>Confirm permanent deletion</h2>
+<p class="warning">This action is permanent. It deletes your profile, photos, matches, messages, likes, blocks and verification requests. Safety reports are retained in anonymized form as described in the Privacy Policy.</p>
+<button id="confirmDelete" type="button">Confirm permanent deletion</button>
+</section>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p class="muted"><a href="./privacy.html">Privacy Policy</a> · <a href="./terms.html">Terms of Service</a> · <a href="./">Return to Honesty</a></p>
+</main>
+<script>
+(() => {
+  "use strict";
+  const API="https://honesty-v6fj.onrender.com/api";
+  const $=selector=>document.querySelector(selector);
+  let token=new URLSearchParams(location.search).get("token")||"";
+  if(token){history.replaceState({}, "", location.pathname);$("#requestPanel").hidden=true;$("#confirmPanel").hidden=false;}
+  function show(message,error=false){const node=$("#status");node.textContent=message;node.style.color=error?"#9e2f25":"#286342";}
+  async function post(path,payload){
+    const response=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||"The request could not be completed.");
+    return data;
+  }
+  $("#requestForm").addEventListener("submit",async event=>{
+    event.preventDefault();const email=$("#email").value.trim();if(!email)return;
+    const button=$("#requestForm button");button.disabled=true;
+    try{const data=await post("/auth/account-deletion/request",{email});
+      show(data.message||"If an account exists, a confirmation link will be sent shortly.");$("#email").value="";
+    }catch(error){show(error.message,true);}finally{button.disabled=false;}
+  });
+  $("#confirmDelete").addEventListener("click",async()=>{
+    if(!token){show("This deletion link is invalid or expired.",true);return;}
+    const button=$("#confirmDelete");button.disabled=true;
+    try{await post("/auth/account-deletion/confirm",{token});token="";$("#confirmPanel").hidden=true;
+      show("Your Honesty account and associated personal data have been deleted.");
+    }catch(error){show(error.message,true);button.disabled=false;}
+  });
+})();
+</script></body></html>

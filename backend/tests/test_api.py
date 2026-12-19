@@ -1756,6 +1756,69 @@ def test_admin_endpoints_fail_closed_without_valid_admin_token(client, monkeypat
 
 
 
+def test_email_confirmation_can_delete_an_account_and_is_single_use(client, monkeypatch):
+    user_id, headers = create_user(client, "email-delete@example.com")
+    sent = []
+    def capture_email(recipient, subject, html_content, text_content):
+        sent.append({"recipient":recipient,"subject":subject,"html":html_content,"text":text_content})
+    monkeypatch.setattr("app.routes.send_transactional_email", capture_email)
+
+    unknown = client.post("/api/auth/account-deletion/request", json={
+        "email": "not-an-account@example.com",
+    })
+    requested = client.post("/api/auth/account-deletion/request", json={
+        "email": "EMAIL-DELETE@example.com",
+    })
+    assert unknown.status_code == requested.status_code == 200
+    assert unknown.get_json() == requested.get_json()
+    assert len(sent) == 1
+    assert sent[0]["recipient"] == "email-delete@example.com"
+    assert "Confirm account deletion" in sent[0]["subject"]
+    assert "delete-account.html?token=" in sent[0]["text"]
+
+    from urllib.parse import parse_qs, urlparse
+    link = next(line for line in sent[0]["text"].splitlines() if "delete-account.html?" in line)
+    token = parse_qs(urlparse(link).query)["token"][0]
+    with client.application.app_context():
+        action = EmailActionToken.query.filter_by(
+            user_id=user_id, purpose="delete", consumed_at=None
+        ).first()
+        assert action is not None
+        assert action.token_hash == __import__("hashlib").sha256(token.encode()).hexdigest()
+
+    confirmed = client.post("/api/auth/account-deletion/confirm", json={"token":token})
+    assert confirmed.status_code == 200
+    assert confirmed.get_json()["status"] == "deleted"
+    assert client.get("/api/me", headers=headers).status_code == 401
+    replay = client.post("/api/auth/account-deletion/confirm", json={"token":token})
+    assert replay.status_code == 400
+    with client.application.app_context():
+        assert db.session.get(User, user_id) is None
+
+
+def test_email_account_deletion_confirmation_rejects_expired_tokens(client, monkeypatch):
+    user_id, _ = create_user(client, "expired-email-delete@example.com")
+    sent = []
+    monkeypatch.setattr(
+        "app.routes.send_transactional_email",
+        lambda recipient, subject, html_content, text_content: sent.append(text_content),
+    )
+    client.post("/api/auth/account-deletion/request", json={
+        "email": "expired-email-delete@example.com",
+    })
+    from urllib.parse import parse_qs, urlparse
+    link = next(line for line in sent[0].splitlines() if "delete-account.html?" in line)
+    token = parse_qs(urlparse(link).query)["token"][0]
+    with client.application.app_context():
+        action = EmailActionToken.query.filter_by(user_id=user_id, purpose="delete").first()
+        action.expires_at = utcnow() - timedelta(seconds=1)
+        db.session.commit()
+    response = client.post("/api/auth/account-deletion/confirm", json={"token":token})
+    assert response.status_code == 400
+    with client.application.app_context():
+        assert db.session.get(User, user_id) is not None
+
+
 def test_account_deletion_requires_the_current_password(client):
     user_id, headers = create_user(client, "delete-password@example.com")
     set_profile(client, headers, "f")

@@ -7,6 +7,7 @@ const html = await readFile(new URL("../Honesty.html", import.meta.url), "utf8")
 const privacyHtml = await readFile(new URL("../privacy.html", import.meta.url), "utf8");
 const termsHtml = await readFile(new URL("../terms.html", import.meta.url), "utf8");
 const moderationHtml = await readFile(new URL("../moderation.html", import.meta.url), "utf8");
+const deleteAccountHtml = await readFile(new URL("../delete-account.html", import.meta.url), "utf8");
 
 function relativeLuminance(hex) {
   const values = hex.replace("#", "").match(/.{2}/g).map(value => parseInt(value, 16) / 255);
@@ -52,6 +53,7 @@ const server = http.createServer((request, response) => {
   const page = pathname === "/privacy.html" ? privacyHtml
     : pathname === "/terms.html" ? termsHtml
     : pathname === "/moderation.html" ? moderationHtml
+    : pathname === "/delete-account.html" ? deleteAccountHtml
     : pathname === "/" || pathname === "/index.html" ? html : null;
   if (page) {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -310,6 +312,39 @@ try {
   await moderationPage.getByRole("button",{name:"Clear token"}).click();
   assert.equal(await moderationPage.evaluate(() => sessionStorage.getItem("honesty_admin_token_session")),null);
   await moderationPage.close();
+
+  // The external account-deletion URL must work without an authenticated session.
+  const deletionRequestPage = await browser.newPage();
+  let deletionRequestPayload;
+  await deletionRequestPage.route("**/api/auth/account-deletion/request", async route => {
+    deletionRequestPayload=route.request().postDataJSON();
+    await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+      message:"If an account with that email exists, a confirmation link will be sent shortly."
+    })});
+  });
+  await deletionRequestPage.goto(`http://127.0.0.1:${server.address().port}/delete-account.html`);
+  await deletionRequestPage.getByLabel("Account email address").fill("external-delete@example.com");
+  await deletionRequestPage.getByRole("button",{name:"Send deletion link"}).click();
+  await deletionRequestPage.getByText(/If an account with that email exists/).waitFor();
+  assert.deepEqual(deletionRequestPayload,{email:"external-delete@example.com"});
+  await deletionRequestPage.close();
+
+  const deletionConfirmPage=await browser.newPage();
+  let externalDeletionPayload;
+  await deletionConfirmPage.route("**/api/auth/account-deletion/confirm",async route=>{
+    externalDeletionPayload=route.request().postDataJSON();
+    await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({status:"deleted"})});
+  });
+  await deletionConfirmPage.goto(`http://127.0.0.1:${server.address().port}/delete-account.html?token=single-use-delete-token`);
+  await deletionConfirmPage.getByRole("button",{name:"Confirm permanent deletion"}).waitFor();
+  assert.equal(new URL(deletionConfirmPage.url()).search,"",
+    "The deletion token must be removed from the address bar after loading.");
+  assert.equal(await deletionConfirmPage.evaluate(()=>localStorage.length+sessionStorage.length),0,
+    "The deletion token must not be persisted in browser storage.");
+  await deletionConfirmPage.getByRole("button",{name:"Confirm permanent deletion"}).click();
+  await deletionConfirmPage.getByText(/account and associated personal data have been deleted/).waitFor();
+  assert.deepEqual(externalDeletionPayload,{token:"single-use-delete-token"});
+  await deletionConfirmPage.close();
 
   // Exercise the real-account chat UI's bounded history loading and incremental send flow.
   const chatPage = await browser.newPage();
