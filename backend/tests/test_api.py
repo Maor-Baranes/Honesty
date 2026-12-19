@@ -1773,7 +1773,7 @@ def test_email_confirmation_can_delete_an_account_and_is_single_use(client, monk
     assert unknown.get_json() == requested.get_json()
     assert len(sent) == 1
     assert sent[0]["recipient"] == "email-delete@example.com"
-    assert "Confirm account deletion" in sent[0]["subject"]
+    assert "Confirm your Honesty account deletion" in sent[0]["subject"]
     assert "delete-account.html?token=" in sent[0]["text"]
 
     from urllib.parse import parse_qs, urlparse
