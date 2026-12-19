@@ -137,6 +137,8 @@ def create_app(test_config=None):
         "CORS_ORIGINS",
         "http://localhost:5500,http://127.0.0.1:5500,https://maor-baranes.github.io"
     ).split(",") if x.strip()]
+    # Capacitor's local Android WebView is served from https://localhost.
+    origins = list(dict.fromkeys(origins + ["https://localhost", "capacitor://localhost"]))
     CORS(app, resources={r"/api/*": {"origins": origins}})
 
     from . import models  # noqa: F401

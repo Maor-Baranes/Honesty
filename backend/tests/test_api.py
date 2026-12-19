@@ -14,6 +14,17 @@ from app.models import Block, EmailActionToken, EmailVerification, Match, MatchO
 from datetime import timedelta
 
 
+@pytest.mark.parametrize("origin", ["https://localhost", "capacitor://localhost"])
+def test_capacitor_webview_origins_are_allowed(client, origin):
+    response = client.options("/api/me", headers={
+        "Origin": origin,
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "authorization,content-type",
+    })
+    assert response.status_code in (200, 204)
+    assert response.headers.get("Access-Control-Allow-Origin") == origin
+
+
 def test_render_configuration_rejects_development_secrets():
     config = {
         "SECRET_KEY": "a-production-secret-that-is-long-and-private",

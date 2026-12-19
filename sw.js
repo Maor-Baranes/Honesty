@@ -1,4 +1,4 @@
-const CACHE = 'honesty-demo-v6';
+const CACHE = 'honesty-demo-v7';
 const FILES = ['./', './index.html', './manifest.webmanifest', './privacy.html', './terms.html', './assets/icon-192.png', './assets/icon-512.png'];
 
 self.addEventListener('install', event => {

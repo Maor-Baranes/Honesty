@@ -83,7 +83,6 @@ try {
   });
 
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.getByRole("button", { name: /Use a real account/ }).click();
   await page.locator("#apiEmail").fill("browser-test@example.com");
   await page.locator("#apiPassword").fill("this-password-must-not-be-retained");
   const requestStarted = page.waitForRequest("**/api/auth/password/forgot");
@@ -144,7 +143,6 @@ try {
     }
   });
   await deletionPage.goto(`http://127.0.0.1:${server.address().port}/`);
-  await deletionPage.getByRole("button", {name:"Use a real account"}).click();
   assert.equal(await deletionPage.getByLabel("Email address").count(),1);
   assert.equal(await deletionPage.getByLabel("Password").count(),1);
   await deletionPage.locator("#apiEmail").fill("delete-browser-test@example.com");
@@ -152,12 +150,12 @@ try {
   await deletionPage.getByRole("button", {name:"Log in"}).click();
   await deletionPage.locator('[data-tab="me"]').click();
   await deletionPage.getByRole("button", {name:"Delete account"}).click();
-  await deletionPage.getByRole("button", {name:/Use a real account/}).waitFor();
+  await deletionPage.getByRole("button", {name:"Log in"}).waitFor();
   assert.equal(deletionCalls, 1, "Account deletion must call the authenticated DELETE /me endpoint exactly once.");
   assert.deepEqual(deletionPayload, {password:"correct-current-password"});
   assert.equal(await deletionPage.evaluate(() => localStorage.getItem("honesty_api_token_v1")), null,
     "Successful account deletion must clear the saved authentication token.");
-  assert.equal(await deletionPage.getByRole("button", {name:/Use a real account/}).count(), 1,
+  assert.equal(await deletionPage.getByRole("button", {name:"Log in"}).count(), 1,
     "Successful account deletion must return the user to the welcome screen.");
 
   // A successful password change rotates the stored token while preserving
@@ -198,7 +196,6 @@ try {
     }
   });
   await passwordPage.goto(`http://127.0.0.1:${server.address().port}/`);
-  await passwordPage.getByRole("button", {name:"Use a real account"}).click();
   await passwordPage.locator("#apiEmail").fill("password-browser-test@example.com");
   await passwordPage.locator("#apiPassword").fill("correct-current-password");
   await passwordPage.getByRole("button", {name:"Log in"}).click();
@@ -220,6 +217,40 @@ try {
   assert.equal(await passwordPage.locator("#currentPassword").inputValue(), "");
   assert.equal(await passwordPage.locator("#newPassword").inputValue(), "");
 
+  // A temporary outage must preserve a valid saved session and offer retry.
+  const offlinePage = await browser.newPage();
+  await offlinePage.addInitScript(() => localStorage.setItem("honesty_api_token_v1","persisted-offline-token"));
+  let offline = true;
+  await offlinePage.route("**/api/**", async route => {
+    if (offline) { await route.abort(); return; }
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname.replace(/^\/api/, "");
+    const payloads = {
+      "/me": {user_id:77,email:"offline-test@example.com",incoming_interests:0,interest_limit:5,
+        profile:{id:77,name:"Offline User",age:28,bio:"",city:"",country:"",photo_urls:[],details:{sex:"m"},is_visible:true,preferences:{}}},
+      "/discover": {profiles:[],balance:null},
+      "/matches": {matches:[]},
+      "/likes/incoming": {likes:[]},
+      "/blocks": {blocked:[]},
+      "/matches/history": {history:[]}
+    };
+    if (request.method()==="GET" && payloads[pathname]) {
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(payloads[pathname])});
+    } else {
+      await route.fulfill({status:404,contentType:"application/json",body:JSON.stringify({error:"Unexpected request"})});
+    }
+  });
+  await offlinePage.goto(`http://127.0.0.1:${server.address().port}/`);
+  await offlinePage.getByRole("button",{name:"Retry connection"}).waitFor();
+  assert.equal(await offlinePage.evaluate(()=>localStorage.getItem("honesty_api_token_v1")),"persisted-offline-token",
+    "A temporary network failure must not log the user out.");
+  offline = false;
+  await offlinePage.getByRole("button",{name:"Retry connection"}).click();
+  await offlinePage.locator('[data-tab="find"]').waitFor();
+  assert.equal(await offlinePage.evaluate(()=>localStorage.getItem("honesty_api_token_v1")),"persisted-offline-token",
+    "A successful retry must restore the saved session.");
+  await offlinePage.close();
+
   const welcomePage = await browser.newPage();
   await welcomePage.setViewportSize({width:360,height:800});
   await welcomePage.goto(`http://127.0.0.1:${server.address().port}/`);
@@ -228,7 +259,7 @@ try {
   assert.equal(await welcomePage.locator('footer.legal-links a[href="./terms.html"]').count(),1);
   assert.equal(await welcomePage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),false,
     "The welcome screen must not overflow horizontally on a 360px mobile viewport.");
-  const focusTarget = welcomePage.getByRole("button", {name:"Use a real account"});
+  const focusTarget = welcomePage.getByRole("button", {name:"Log in"});
   await focusTarget.focus();
   const focusedControl = await focusTarget.evaluate(element => ({
     focused: element.matches(":focus"),
@@ -423,7 +454,6 @@ try {
     }
   });
   await chatPage.goto(`http://127.0.0.1:${server.address().port}/`);
-  await chatPage.getByRole("button", {name:"Use a real account"}).click();
   await chatPage.locator("#apiEmail").fill("chat-browser-test@example.com");
   await chatPage.locator("#apiPassword").fill("correct-current-password");
   await chatPage.getByRole("button", {name:"Log in"}).click();

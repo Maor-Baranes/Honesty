@@ -1429,12 +1429,12 @@
 
 
   // Real-account mode uses the original Honesty interface; only its data/actions come from the API.
-  const API_BASE_KEY = 'honesty_api_base_v1';
   const API_TOKEN_KEY = 'honesty_api_token_v1';
-  let apiBase = localStorage.getItem(API_BASE_KEY) || 'https://honesty-v6fj.onrender.com/api';
+  const apiBase = 'https://honesty-v6fj.onrender.com/api';
   let apiToken = localStorage.getItem(API_TOKEN_KEY) || '';
   let apiMode = false;
   let apiLoading = false;
+  let apiRestoreFailed = false;
   let apiProfile = null;
   let apiCandidates = [];
   let apiMatches = [];
@@ -1453,7 +1453,7 @@
   async function apiRequest(path, options = {}) {
     const headers = Object.assign({'Content-Type':'application/json'}, options.headers || {});
     if (apiToken) headers.Authorization = 'Bearer ' + apiToken;
-    const response = await fetch(apiBase.replace(/\/$/, '') + path, Object.assign({}, options, {headers}));
+    const response = await fetch(apiBase + path, Object.assign({}, options, {headers}));
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || ('Request failed (' + response.status + ')'));
     return data;
@@ -1557,11 +1557,12 @@
 
   function apiLogout() {
     apiToken = ''; apiProfile = null; apiCandidates = []; apiMatches = []; apiIncomingLikes = [];
-    apiMode = false; apiActiveMatchId = null; activeChatId = null; apiDraftUserId = null; apiPrefsUserId = null;
+    apiMode = true; apiRestoreFailed = false; apiError = ''; apiAuthNotice = '';
+    apiActiveMatchId = null; activeChatId = null; apiDraftUserId = null; apiPrefsUserId = null;
     apiBlocks = []; apiHistory = []; apiBalance = null; apiViewedIds.clear();
     localStorage.removeItem(API_TOKEN_KEY);
     state.step = 'phone';
-    render();
+    renderApiApp();
   }
 
   function renderApiApp() {
@@ -1569,6 +1570,18 @@
     if (!app) return;
     if (apiLoading) {
       app.innerHTML = '<h1>Honesty</h1><div class="tagline">Fixing the dating world.</div><div class="spinner"></div><p style="text-align:center"><small>Connecting to your account…</small></p>';
+      return;
+    }
+    if (apiRestoreFailed && apiToken) {
+      app.innerHTML = `
+        <h1>Honesty</h1><div class="tagline">Fixing the dating world.</div>
+        <div class="panel">
+          <h2>Connection unavailable</h2>
+          <p>Honesty could not reach the server. Your saved session is still here; check your connection and try again.</p>
+          ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
+          <button class="go" type="button" data-api="retry-session">Retry connection</button>
+          <button class="ghost" type="button" data-api="logout">Log out</button>
+        </div>`;
       return;
     }
     if (apiResetToken) {
@@ -1598,7 +1611,6 @@
       <h1>Honesty</h1><div class="tagline">Fixing the dating world.</div>
       <div class="panel">
         <h2>Honesty account</h2>
-        <label><small>Backend address</small><input id="apiBase" value="${esc(apiBase)}" placeholder="https://your-service.onrender.com/api"></label>
         <input id="apiName" autocomplete="name" aria-label="First name" placeholder="First name (for a new account)">
         <input id="apiEmail" type="email" autocomplete="email" aria-label="Email address" placeholder="Email address">
         <input id="apiPassword" type="password" autocomplete="current-password" aria-label="Password" placeholder="Password (at least 10 characters)">
@@ -1612,13 +1624,10 @@
         </div>
         <small>New accounts must verify their email before using Honesty. Password-reset links expire after one hour.</small>
       </div>
-      <button class="speedrun-btn" data-api="demo" type="button">Continue with local demo</button>
     `;
   }
 
   async function apiLoginOrCreate(mode) {
-    apiBase = ($('#apiBase')?.value || apiBase).trim().replace(/\/$/, '');
-    localStorage.setItem(API_BASE_KEY, apiBase);
     const email = ($('#apiEmail')?.value || '').trim();
     const password = $('#apiPassword')?.value || '';
     const name = ($('#apiName')?.value || '').trim();
@@ -1816,8 +1825,8 @@
   async function apiHandleClick(action, id) {
     apiError = '';
     try {
-      if (action === 'real-login') {
-        apiMode = true; apiLoading = false; apiError = ''; renderApiApp();
+      if (action === 'retry-session') {
+        await apiRestoreSession();
       } else if (action === 'register' || action === 'login') {
         await apiLoginOrCreate(action);
       } else if (action === 'resend-verification' || action === 'forgot-password') {
@@ -1860,8 +1869,6 @@
         apiError = '';
         history.replaceState({},'',location.pathname);
         renderApiApp();
-      } else if (action === 'demo') {
-        apiMode = false; state.step = 'phone'; render();
       } else if (action === 'logout') {
         apiLogout();
       } else if (action === 'like-back') {
@@ -1928,15 +1935,27 @@
 
   async function apiRestoreSession() {
     if (!apiToken) return;
-    apiMode = true; apiLoading = true; renderApiApp();
+    apiMode = true; apiLoading = true; apiRestoreFailed = false; renderApiApp();
     try {
       await apiRefreshAll();
+      apiRestoreFailed = false;
+      apiError = '';
     } catch (err) {
-      localStorage.removeItem(API_TOKEN_KEY); apiToken = ''; apiProfile = null; apiMode = true;
-      apiError = 'Could not restore session: ' + err.message;
+      const message = String(err?.message || '');
+      const unauthorized = /\\b401\\b|unauthorized|token (?:has )?expired|invalid token/i.test(message);
+      if (unauthorized) {
+        localStorage.removeItem(API_TOKEN_KEY);
+        apiToken = '';
+        apiProfile = null;
+        apiRestoreFailed = false;
+        apiError = 'Your session has expired. Please log in again.';
+      } else {
+        apiRestoreFailed = true;
+        apiError = 'Could not connect to the Honesty server.';
+      }
     } finally {
       apiLoading = false;
-      if (apiToken) render();
+      if (apiToken && !apiRestoreFailed) render();
       else renderApiApp();
     }
   }
@@ -3027,7 +3046,7 @@
   } else if (apiResetToken) {
     apiMode = true;
     renderApiApp();
-  } else if (apiToken) { apiMode = true; apiRestoreSession(); } else { render(); }
+  } else if (apiToken) { apiMode = true; apiRestoreSession(); } else { apiMode = true; renderApiApp(); }
   setInterval(apiPoll, 20000);
 
   setTimeout(() => {
