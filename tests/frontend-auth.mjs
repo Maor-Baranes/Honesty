@@ -264,7 +264,8 @@ try {
   const makeMessages = (start, end) => Array.from({length:end-start+1}, (_,offset) => {
     const id = start + offset;
     return {
-      id, sender_id: 2, body: `Message ${id}`,
+      id, sender_id: 2,
+      body: id === 105 ? 'Message <img src=x onerror="window.__xss=1">' : `Message ${id}`,
       created_at: new Date(Date.UTC(2026,11,18,12,0,id)).toISOString()
     };
   });
@@ -337,6 +338,13 @@ try {
     "The newest loaded message must remain at the end of the conversation.");
   assert.equal(await chatPage.locator("#log").getByText("Message 6",{exact:true}).count(),1);
   assert.equal(await chatPage.locator("#log").getByText("Message 205",{exact:true}).count(),1);
+  const injectedText = 'Message <img src=x onerror="window.__xss=1">';
+  assert.ok((await chatPage.locator("#log").innerText()).includes(injectedText),
+    "Untrusted message markup must be displayed as text.");
+  assert.equal(await chatPage.locator("#log img").count(),0,
+    "Untrusted message markup must never create DOM elements.");
+  assert.equal(await chatPage.evaluate(() => window.__xss), undefined,
+    "Untrusted message markup must not execute.");
   await chatPage.locator("#chatInput").fill("Browser sent message");
   await chatPage.locator('[data-a="send_msg"]').click();
   await chatPage.locator("#log").getByText("Browser sent message",{exact:true}).waitFor();

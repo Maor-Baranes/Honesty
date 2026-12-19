@@ -938,6 +938,12 @@ def update_profile():
         return jsonify({"error": "Profile details must be an object."}), 400
     if existing_sex and incoming_details.get("sex", existing_sex) != existing_sex:
         return jsonify({"error": "Sex cannot be changed after profile activation."}), 400
+    if (
+        not existing_sex
+        and incoming_details.get("sex") in ("f", "m")
+        and "age" not in data
+    ):
+        return jsonify({"error": "Enter your age and confirm that you are at least 18."}), 400
     if existing_sex and "name" in data and str(data["name"]).strip() != profile.name:
         return jsonify({"error": "Name cannot be changed after profile activation."}), 400
     if existing_sex and "age" in data:

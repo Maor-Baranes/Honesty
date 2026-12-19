@@ -1253,6 +1253,29 @@ def test_blocking_a_pending_like_releases_the_recipient_slot(client):
     assert retry.status_code == 409
 
 
+def test_profile_activation_requires_explicit_adult_age(client):
+    _, headers = create_user(client, "age-gate@example.com")
+
+    missing_age = client.put("/api/me/profile", headers=headers, json={
+        "name": "Age Gate",
+        "details": {"sex": "f"},
+    })
+    assert missing_age.status_code == 400
+    assert "at least 18" in missing_age.get_json()["error"]
+
+    underage = client.put("/api/me/profile", headers=headers, json={
+        "name": "Age Gate", "age": 17,
+        "details": {"sex": "f"},
+    })
+    assert underage.status_code == 400
+
+    adult = client.put("/api/me/profile", headers=headers, json={
+        "name": "Age Gate", "age": 18,
+        "details": {"sex": "f"},
+    })
+    assert adult.status_code == 200
+
+
 def test_sex_cannot_be_changed_after_profile_activation(client):
     _, headers = create_user(client, "immutable-sex@example.com")
     set_profile(client, headers, "m")
@@ -1845,26 +1868,19 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
     assert mutual.status_code == 201
     match_id = mutual.get_json()["match"]["id"]
 
-    # Seed the account's existing daily report usage directly. This isolates
-    # the limiter test from discovery/match cohort caps and exercises IP rotation.
-    with app.app_context():
-        db.session.add_all([
-            Report(
-                reporter_id=reporter_id,
-                reported_user_id=target_id,
-                match_id=match_id,
-                reason="Harassment",
-                description=f"Existing report {index}.",
-            )
-            for index in range(5)
-        ])
-        db.session.commit()
+    payload = {
+        "reported_user_id": target_id, "match_id": match_id,
+        "reason": "Harassment", "description": "Test report.",
+    }
+    for index in range(5):
+        accepted = client.post(
+            "/api/reports", headers=reporter, json=payload,
+            environ_base={"REMOTE_ADDR": f"192.0.2.{index + 1}"},
+        )
+        assert accepted.status_code == 201
 
     blocked = client.post(
-        "/api/reports",
-        headers=reporter,
-        json={"reported_user_id": target_id, "match_id": match_id,
-              "reason": "Harassment", "description": "Sixth report."},
+        "/api/reports", headers=reporter, json=payload,
         environ_base={"REMOTE_ADDR": "198.51.100.99"},
     )
     assert blocked.status_code == 429
