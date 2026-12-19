@@ -39,7 +39,7 @@ jobs:
       - name: Get source
         uses: actions/checkout@v4
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Generate app icons
@@ -85,7 +85,7 @@ jobs:
       - name: Get source
         uses: actions/checkout@v4
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Set up Java
