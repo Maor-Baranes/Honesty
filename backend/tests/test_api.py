@@ -535,6 +535,56 @@ def test_bulk_interest_loads_match_individual_counts(client):
         assert bulk[target_id] == 2
 
 
+
+def test_like_pass_metrics_uses_compact_single_query_and_preserves_rates(client):
+    from app.routes import like_pass_metrics
+
+    female_id, _ = create_user(client, "metrics-female@example.com")
+    male_id, _ = create_user(client, "metrics-male@example.com")
+    other_id, _ = create_user(client, "metrics-other@example.com")
+    set_profile(client, female_id, "f")
+    set_profile(client, male_id, "m")
+    set_profile(client, other_id, "x")
+
+    with client.application.app_context():
+        db.session.add_all([
+            Swipe(from_user_id=female_id, to_user_id=male_id, action="like"),
+            Swipe(from_user_id=female_id, to_user_id=other_id, action="like"),
+            Swipe(from_user_id=female_id, to_user_id=other_id, action="pass"),
+            Swipe(from_user_id=male_id, to_user_id=female_id, action="like"),
+            Swipe(from_user_id=male_id, to_user_id=other_id, action="pass"),
+            Swipe(from_user_id=male_id, to_user_id=female_id, action="pass"),
+            Swipe(from_user_id=male_id, to_user_id=other_id, action="pass"),
+            Swipe(from_user_id=other_id, to_user_id=female_id, action="pass"),
+        ])
+        db.session.commit()
+
+        from sqlalchemy import event
+        statements = []
+
+        def capture_query(_conn, _cursor, statement, _parameters, _context, _executemany):
+            statements.append(statement)
+
+        event.listen(db.engine, "before_cursor_execute", capture_query)
+        try:
+            metrics = like_pass_metrics(viewer_id=female_id)
+        finally:
+            event.remove(db.engine, "before_cursor_execute", capture_query)
+
+        assert len(statements) == 1
+        assert metrics == {
+            "everyone_average": 30.56,
+            "female_average": 66.67,
+            "male_average": 25.0,
+            "you_rate": 66.67,
+            "everyone_users_counted": 3,
+            "female_users_counted": 1,
+            "male_users_counted": 1,
+            "female_profiles_counted": 1,
+            "male_profiles_counted": 1,
+        }
+
+
 def test_latest_verification_statuses_use_most_recent_request(client):
     from app.routes import latest_verification_statuses, serialize_profile
 
