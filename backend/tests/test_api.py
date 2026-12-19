@@ -544,7 +544,7 @@ def test_like_pass_metrics_uses_compact_single_query_and_preserves_rates(client)
     other_id, _ = create_user(client, "metrics-other@example.com")
     set_profile(client, female_id, "f")
     set_profile(client, male_id, "m")
-    set_profile(client, other_id, "x")
+    set_profile(client, other_id, None)
 
     with client.application.app_context():
         db.session.add_all([
