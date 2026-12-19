@@ -143,6 +143,8 @@ try {
   });
   await deletionPage.goto(`http://127.0.0.1:${server.address().port}/`);
   await deletionPage.getByRole("button", {name:"Use a real account"}).click();
+  assert.equal(await deletionPage.getByLabel("Email address").count(),1);
+  assert.equal(await deletionPage.getByLabel("Password").count(),1);
   await deletionPage.locator("#apiEmail").fill("delete-browser-test@example.com");
   await deletionPage.locator("#apiPassword").fill("correct-current-password");
   await deletionPage.getByRole("button", {name:"Log in"}).click();
@@ -199,6 +201,8 @@ try {
   await passwordPage.locator("#apiPassword").fill("correct-current-password");
   await passwordPage.getByRole("button", {name:"Log in"}).click();
   await passwordPage.locator('[data-tab="me"]').click();
+  assert.equal(await passwordPage.getByLabel("Current password").count(),1);
+  assert.equal(await passwordPage.getByLabel("New password").count(),1);
   await passwordPage.locator("#currentPassword").fill("correct-current-password");
   await passwordPage.locator("#newPassword").fill("a-new-secure-password");
   const passwordRequest = passwordPage.waitForRequest(request =>
@@ -215,10 +219,13 @@ try {
   assert.equal(await passwordPage.locator("#newPassword").inputValue(), "");
 
   const welcomePage = await browser.newPage();
+  await welcomePage.setViewportSize({width:360,height:800});
   await welcomePage.goto(`http://127.0.0.1:${server.address().port}/`);
   await assertAccessiblePalette(welcomePage, "welcome screen");
   assert.equal(await welcomePage.locator('footer.legal-links a[href="./privacy.html"]').count(),1);
   assert.equal(await welcomePage.locator('footer.legal-links a[href="./terms.html"]').count(),1);
+  assert.equal(await welcomePage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),false,
+    "The welcome screen must not overflow horizontally on a 360px mobile viewport.");
   const focusTarget = welcomePage.getByRole("button", {name:"Use a real account"});
   await focusTarget.focus();
   const focusedControl = await focusTarget.evaluate(element => ({
@@ -387,6 +394,9 @@ try {
   await chatPage.getByRole("button", {name:"Log in"}).click();
   await chatPage.locator('[data-tab="matches"]').click();
   await chatPage.locator('button[data-chat]').click();
+  await chatPage.setViewportSize({width:360,height:800});
+  assert.equal(await chatPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),false,
+    "The conversation screen must not overflow horizontally on a 360px mobile viewport.");
   await chatPage.locator("#log .msg").first().waitFor();
   assert.equal(await chatPage.locator("#log .msg").count(),100,
     "Opening a conversation should load only the latest 100 messages.");

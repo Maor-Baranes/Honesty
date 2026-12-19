@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#fbf5ed">
 <meta name="description" content="Honesty — Fixing the dating world.">
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
@@ -1576,7 +1577,7 @@
         <div class="panel">
           <h2>Choose a new password</h2>
           ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
-          <input id="apiNewPassword" type="password" autocomplete="new-password" placeholder="New password (10–256 characters)">
+          <input id="apiNewPassword" type="password" autocomplete="new-password" aria-label="New password" placeholder="New password (10–256 characters)">
           <button class="go" data-api="complete-reset">Reset password</button>
           <button class="ghost" data-api="cancel-reset">Back to login</button>
         </div>`;
@@ -1598,9 +1599,9 @@
       <div class="panel">
         <h2>Honesty account</h2>
         <label><small>Backend address</small><input id="apiBase" value="${esc(apiBase)}" placeholder="https://your-service.onrender.com/api"></label>
-        <input id="apiName" autocomplete="name" placeholder="First name (for a new account)">
-        <input id="apiEmail" type="email" autocomplete="email" placeholder="Email address">
-        <input id="apiPassword" type="password" autocomplete="current-password" placeholder="Password (at least 10 characters)">
+        <input id="apiName" autocomplete="name" aria-label="First name" placeholder="First name (for a new account)">
+        <input id="apiEmail" type="email" autocomplete="email" aria-label="Email address" placeholder="Email address">
+        <input id="apiPassword" type="password" autocomplete="current-password" aria-label="Password" placeholder="Password (at least 10 characters)">
         ${apiError ? '<div class="warn-banner">' + esc(apiError) + '</div>' : ''}
         ${apiAuthNotice ? '<div class="rule-banner">' + esc(apiAuthNotice) + '</div>' : ''}
         <button class="go" data-api="register" type="button">Create account</button>
@@ -2340,8 +2341,8 @@
           </div>
           <h3>Account security</h3>
           <div class="panel">
-            <input id="currentPassword" type="password" autocomplete="current-password" placeholder="Current password">
-            <input id="newPassword" type="password" autocomplete="new-password" placeholder="New password (10+ characters)">
+            <input id="currentPassword" type="password" autocomplete="current-password" aria-label="Current password" placeholder="Current password">
+            <input id="newPassword" type="password" autocomplete="new-password" aria-label="New password" placeholder="New password (10+ characters)">
             <button type="button" class="go" data-api="change-password">Change password</button>
           </div>
         `}

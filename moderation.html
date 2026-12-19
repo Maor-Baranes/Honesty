@@ -127,6 +127,7 @@ header{margin-bottom:18px}footer{border-top:1px solid var(--line);margin-top:36p
     } finally {current.busy=false;}
   }
   async function reviewReport(id,decision) {
+    if(decision==="actioned"&&!window.confirm("Suspend this account? The user will be hidden and all active conversations will end."))return;
     try {await api("/admin/reports/"+id,"POST",{status:decision});status("Report #"+id+" marked "+decision+".");await loadQueue("reports");}
     catch(error){status(error.message,true);}
   }
