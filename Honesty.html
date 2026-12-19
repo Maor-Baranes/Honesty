@@ -1742,9 +1742,18 @@
       t:Date.parse(sent.created_at)||now(),text:body
     });
     if (input) input.value = '';
-    await apiLoadMatches(); apiSyncState();
     activeChatId = key;
+    // Show the accepted message immediately. A secondary match-list refresh
+    // must not hide a message that the server has already stored.
     render();
+    try {
+      await apiLoadMatches();
+      apiSyncState();
+      activeChatId = key;
+      render();
+    } catch (_) {
+      toast('Message sent. The conversation list will refresh when the connection recovers.', 5000);
+    }
   }
 
   function apiNotify(message) {

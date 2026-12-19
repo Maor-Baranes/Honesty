@@ -493,7 +493,12 @@ try {
   assert.equal(await chatPage.evaluate(() => window.__xss), undefined,
     "Untrusted message markup must not execute.");
   await chatPage.locator("#chatInput").fill("Browser sent message");
+  const sendResponse = chatPage.waitForResponse(response => {
+    const request = response.request();
+    return request.method() === "POST" && new URL(response.url()).pathname.endsWith("/matches/77/messages");
+  });
   await chatPage.locator('[data-a="send_msg"]').click();
+  assert.equal((await sendResponse).status(),201);
   await chatPage.locator("#log").getByText("Browser sent message",{exact:true}).waitFor();
   assert.equal(await chatPage.locator("#log .msg").count(),201,
     "Sending should append the returned message without reloading the full history.");
