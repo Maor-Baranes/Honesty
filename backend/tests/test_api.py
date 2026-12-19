@@ -516,7 +516,21 @@ def test_bulk_interest_loads_match_individual_counts(client):
         db.session.commit()
 
         ids = [target_id, active_id, pending_id, reciprocal_id, blocked_id, ended_id]
-        bulk = bulk_interest_loads(ids)
+        from sqlalchemy import event
+        query_statements = []
+
+        def capture_query(_conn, _cursor, statement, _parameters, _context, _executemany):
+            query_statements.append(statement)
+
+        event.listen(db.engine, "before_cursor_execute", capture_query)
+        try:
+            bulk = bulk_interest_loads(ids)
+        finally:
+            event.remove(db.engine, "before_cursor_execute", capture_query)
+
+        # The bulk path must stay constant-query as the candidate count grows:
+        # one grouped query for active matches and one for pending likes.
+        assert len(query_statements) == 2
         assert bulk == {user_id: interest_load(user_id) for user_id in ids}
         assert bulk[target_id] == 2
 
