@@ -44,8 +44,9 @@ These items are intentionally recorded for the next owner review. No legal or pr
 - External account deletion request URL: https://maor-baranes.github.io/Honesty/delete-account.html
 - Private moderation console: https://maor-baranes.github.io/Honesty/moderation.html
 - The Android CI builds a signed AAB and verifies its signature. No Google Play upload has been performed.
-- Render backend service: free plan, Ohio region, one instance; the latest live deploy is commit `7773b7c03c5a9ab550c6172c4076b5195830a689`.
+- Render backend service: free plan, Ohio region, one instance; the latest live deploy is commit `926ee3ae588c674fac9a8193d8d0def317263baf` (2026-12-19).
 - Render's HTTP health-check path is currently blank (TCP-only readiness checks). The app exposes `/api/health`, but Render is not yet configured to call it.
 - `ADMIN_REVIEW_TOKEN` is not currently configured in the Render environment, so the private moderation console still needs an owner-supplied/generated secret before use.
-- Latest verified CI: 72 backend tests passed, 1 skipped; PostgreSQL row-lock test passed; frontend browser suite passed; CodeQL passed for Python and JavaScript; npm audit and Android compatibility/privacy checks passed. The signed Android AAB and APK artifacts were produced; no Play Store upload was performed.
+- Latest verified CI: 73 backend tests passed, 1 skipped; PostgreSQL row-lock/concurrency test passed; CodeQL passed for Python and JavaScript; npm audit and Android compatibility/privacy checks passed. The signed Android AAB and APK artifacts were produced; no Play Store upload was performed.
+- Discovery loading was tightened without changing candidate eligibility, ranking, or order: balanced-cohort scans select only the fields they need; incoming-interest slot counts are fetched in two grouped queries (covered by a constant-query regression test); like/pass metrics are aggregated in one compact query rather than loading full Profile objects (covered by a rate-equivalence/query-count test).
 
