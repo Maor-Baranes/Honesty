@@ -539,12 +539,12 @@ def test_bulk_interest_loads_match_individual_counts(client):
 def test_like_pass_metrics_uses_compact_single_query_and_preserves_rates(client):
     from app.routes import like_pass_metrics
 
-    female_id, _ = create_user(client, "metrics-female@example.com")
-    male_id, _ = create_user(client, "metrics-male@example.com")
-    other_id, _ = create_user(client, "metrics-other@example.com")
-    set_profile(client, female_id, "f")
-    set_profile(client, male_id, "m")
-    set_profile(client, other_id, None)
+    female_id, female = create_user(client, "metrics-female@example.com")
+    male_id, male = create_user(client, "metrics-male@example.com")
+    other_id, other = create_user(client, "metrics-other@example.com")
+    set_profile(client, female, "f")
+    set_profile(client, male, "m")
+    set_profile(client, other, None)
 
     with client.application.app_context():
         db.session.add_all([
