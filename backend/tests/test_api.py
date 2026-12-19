@@ -534,9 +534,11 @@ def test_latest_verification_statuses_use_most_recent_request(client):
         latest = latest_verification_statuses([user_id])
         profile = db.session.get(Profile, user_id)
         assert latest[user_id] == "approved"
+        # Legacy metadata-only approvals must never produce a verified badge
+        # until the app has a secure evidence-collection workflow.
         assert serialize_profile(
             profile, verification_status=latest[user_id]
-        )["verification_status"] == "approved"
+        )["verification_status"] == "unverified"
 
 
 def test_discovery_enforces_equal_visible_gender_cohort(client):
@@ -1728,7 +1730,9 @@ def test_brevo_email_verification_and_password_reset(client, monkeypatch):
         "password": "correct-horse-battery",
         "name": "Email Flow",
     })
-    assert registered.status_code == 201
+    # Registration deliberately returns the same generic response for
+    # existing and new email addresses to prevent account enumeration.
+    assert registered.status_code == 202
     assert registered.get_json()["verification_pending"] is True
     assert len(sent) == 1
     assert sent[0][0] == "email-flow@example.com"
