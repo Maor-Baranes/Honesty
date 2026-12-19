@@ -542,6 +542,8 @@ def test_like_pass_metrics_uses_compact_single_query_and_preserves_rates(client)
     female_id, female = create_user(client, "metrics-female@example.com")
     male_id, male = create_user(client, "metrics-male@example.com")
     other_id, other = create_user(client, "metrics-other@example.com")
+    extra_id, _ = create_user(client, "metrics-extra@example.com")
+    extra2_id, _ = create_user(client, "metrics-extra2@example.com")
     set_profile(client, female, "f")
     set_profile(client, male, "m")
     set_profile(client, other, None)
@@ -550,11 +552,11 @@ def test_like_pass_metrics_uses_compact_single_query_and_preserves_rates(client)
         db.session.add_all([
             Swipe(from_user_id=female_id, to_user_id=male_id, action="like"),
             Swipe(from_user_id=female_id, to_user_id=other_id, action="like"),
-            Swipe(from_user_id=female_id, to_user_id=other_id, action="pass"),
+            Swipe(from_user_id=female_id, to_user_id=extra_id, action="pass"),
             Swipe(from_user_id=male_id, to_user_id=female_id, action="like"),
             Swipe(from_user_id=male_id, to_user_id=other_id, action="pass"),
-            Swipe(from_user_id=male_id, to_user_id=female_id, action="pass"),
-            Swipe(from_user_id=male_id, to_user_id=other_id, action="pass"),
+            Swipe(from_user_id=male_id, to_user_id=extra_id, action="pass"),
+            Swipe(from_user_id=male_id, to_user_id=extra2_id, action="pass"),
             Swipe(from_user_id=other_id, to_user_id=female_id, action="pass"),
         ])
         db.session.commit()
