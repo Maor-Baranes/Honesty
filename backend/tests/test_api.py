@@ -30,6 +30,7 @@ def test_render_configuration_rejects_development_secrets():
         "SECRET_KEY": "a-production-secret-that-is-long-and-private",
         "JWT_SECRET_KEY": "another-production-secret-that-is-long",
         "SQLALCHEMY_DATABASE_URI": "postgresql+psycopg://user:pass@host/db",
+        "EMAIL_VERIFICATION_REQUIRED": True,
     }
     render_env = {"RENDER_SERVICE_ID": "srv-test"}
 
@@ -55,6 +56,9 @@ def test_render_configuration_rejects_development_secrets():
     unsafe_render_env = dict(render_env, ENABLE_UNSAFE_EMAIL_LOGIN="true")
     with pytest.raises(RuntimeError, match="passwordless email login"):
         validate_production_config(config, unsafe_render_env)
+
+    with pytest.raises(RuntimeError, match="EMAIL_VERIFICATION_REQUIRED"):
+        validate_production_config(dict(config, EMAIL_VERIFICATION_REQUIRED=False), render_env)
 
 
 def test_render_configuration_validation_is_skipped_for_tests_and_local_development():
@@ -92,6 +96,61 @@ def create_user(client, email):
     assert response.status_code == 201, response.get_json()
     data = response.get_json()
     return data["user_id"], {"Authorization": f"Bearer {data['access_token']}"}
+
+
+def test_registration_does_not_disclose_existing_email_addresses(monkeypatch):
+    app = create_app({
+        "TESTING": True,
+        "RATELIMIT_ENABLED": False,
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "EMAIL_VERIFICATION_REQUIRED": True,
+    })
+    with app.app_context():
+        db.create_all()
+        from app import routes
+        monkeypatch.setattr(routes, "issue_email_action_token", lambda user, purpose: None)
+        client = app.test_client()
+        payload = {"email": "private-member@example.com", "password": "correct-horse-battery"}
+        first = client.post("/api/auth/register", json=payload)
+        duplicate = client.post("/api/auth/register", json=payload)
+        assert first.status_code == duplicate.status_code == 202
+        assert first.get_json() == duplicate.get_json()
+        assert "access_token" not in first.get_json()
+        db.session.remove()
+        db.drop_all()
+
+
+def test_registration_rate_limit_is_per_email_across_rotating_ips(monkeypatch):
+    app = create_app({
+        "TESTING": True,
+        "RATELIMIT_ENABLED": True,
+        "RATELIMIT_STORAGE_URI": "memory://",
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
+        "EMAIL_VERIFICATION_REQUIRED": True,
+    })
+    with app.app_context():
+        db.create_all()
+        from app import routes
+        monkeypatch.setattr(routes, "issue_email_action_token", lambda user, purpose: None)
+        client = app.test_client()
+        payload = {"email": "registration-limit@example.com", "password": "correct-horse-battery"}
+        for index in range(5):
+            response = client.post(
+                "/api/auth/register", json=payload,
+                environ_base={"REMOTE_ADDR": f"192.0.2.{index + 10}"},
+            )
+            assert response.status_code == 202
+        blocked = client.post(
+            "/api/auth/register", json=payload,
+            environ_base={"REMOTE_ADDR": "198.51.100.99"},
+        )
+        assert blocked.status_code == 429
+        db.session.remove()
+        db.drop_all()
 
 
 def test_auth_rate_limit_key_hashes_normalized_email():
@@ -1074,31 +1133,40 @@ def test_admin_queues_are_bounded_and_cursor_paginated(client, monkeypatch):
     assert invalid.status_code == 400
 
 
-def test_verification_cannot_be_self_granted_and_requires_admin_review(client, monkeypatch):
+def test_identity_verification_stays_unavailable_without_evidence_collection(client, monkeypatch):
     user_id, headers = create_user(client, "verify@example.com")
     set_profile(client, headers, "m", verify=True)
     profile = client.get("/api/me", headers=headers).get_json()["profile"]
     assert profile["details"]["verifyConfirmed"] is False
-    request_result = client.post("/api/verification/request", headers=headers,
-                                 json={"method": "Live Selfie Liveness Check"})
-    assert request_result.status_code == 201
-    assert request_result.get_json()["status"] == "pending"
-    request_id = request_result.get_json()["request_id"]
+    assert profile["verification_status"] == "unverified"
+
+    unavailable = client.post("/api/verification/request", headers=headers,
+                              json={"method": "Live Selfie Liveness Check"})
+    assert unavailable.status_code == 503
+    assert VerificationRequest.query.count() == 0
+
+    legacy = VerificationRequest(user_id=user_id, method="Live Selfie Liveness Check")
+    db.session.add(legacy)
+    db.session.commit()
     monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
-    missing_note = client.post(f"/api/admin/verifications/{request_id}",
-                               headers={"X-Admin-Token": "test-admin-token"},
-                               json={"status": "approved"})
-    assert missing_note.status_code == 400
-    duplicate = client.post("/api/verification/request", headers=headers,
-                            json={"method": "Government ID / Passport Verification"})
-    assert duplicate.status_code == 200
-    assert duplicate.get_json()["request_id"] == request_id
-    reviewed = client.post(f"/api/admin/verifications/{request_id}",
+    approved = client.post(f"/api/admin/verifications/{legacy.id}",
                            headers={"X-Admin-Token": "test-admin-token"},
-                           json={"status": "approved", "note": "Evidence checked manually."})
-    assert reviewed.status_code == 200
+                           json={"status": "approved", "note": "Reviewed manually."})
+    assert approved.status_code == 409
+    rejected = client.post(f"/api/admin/verifications/{legacy.id}",
+                           headers={"X-Admin-Token": "test-admin-token"},
+                           json={"status": "rejected", "note": "No evidence was submitted."})
+    assert rejected.status_code == 200
+
+    stale_approval = VerificationRequest(
+        user_id=user_id, method="Government ID / Passport Verification",
+        status="approved", reviewer_note="Legacy metadata-only approval."
+    )
+    db.session.add(stale_approval)
+    db.session.commit()
     profile = client.get("/api/me", headers=headers).get_json()["profile"]
-    assert profile["details"]["verifyConfirmed"] is True
+    assert profile["verification_status"] == "unverified"
+    assert profile["details"]["verifyConfirmed"] is False
 
 
 def test_blind_date_creates_a_real_match_without_prior_swipes(client):
@@ -2014,42 +2082,6 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
     with app.app_context():
         db.session.remove()
         db.drop_all()
-
-def test_verification_request_rate_limit_is_per_account_across_rotating_ips():
-    app = create_app({
-        "TESTING": True,
-        "RATELIMIT_ENABLED": True,
-        "RATELIMIT_STORAGE_URI": "memory://",
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "JWT_SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
-        "SECRET_KEY": "test-secret-key-with-at-least-thirty-two-bytes",
-        "EMAIL_VERIFICATION_REQUIRED": False,
-    })
-    with app.app_context():
-        db.create_all()
-    client = app.test_client()
-    _, headers = create_user(client, "verification-limit@example.com")
-
-    for index in range(3):
-        response = client.post(
-            "/api/verification/request",
-            headers=headers,
-            json={"method": "Live Selfie Liveness Check"},
-            environ_base={"REMOTE_ADDR": f"192.0.2.{index + 1}"},
-        )
-        assert response.status_code in (200, 201)
-
-    blocked = client.post(
-        "/api/verification/request",
-        headers=headers,
-        json={"method": "Live Selfie Liveness Check"},
-        environ_base={"REMOTE_ADDR": "198.51.100.77"},
-    )
-    assert blocked.status_code == 429
-    with app.app_context():
-        db.session.remove()
-        db.drop_all()
-
 
 def test_message_history_uses_bounded_cursor_pagination(client):
     first_id, first = create_user(client, "pagination-first@example.com")

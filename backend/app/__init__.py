@@ -94,6 +94,10 @@ def validate_production_config(config, environ=None):
             raise RuntimeError(
                 "ENABLE_UNSAFE_EMAIL_LOGIN is forbidden on Render; passwordless email login is unsafe."
             )
+        if not config.get("EMAIL_VERIFICATION_REQUIRED", True):
+            raise RuntimeError(
+                "EMAIL_VERIFICATION_REQUIRED must remain enabled on Render."
+            )
     return True
 
 

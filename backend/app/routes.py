@@ -512,8 +512,12 @@ def serialize_profile(profile, *, include_private=False, verification_status=Non
         ).order_by(VerificationRequest.submitted_at.desc(),
                    VerificationRequest.id.desc()).first()
         verification_status = latest_verification.status if latest_verification else "unverified"
-    # Verification is server-controlled; profile JSON can never grant the badge.
-    details["verifyConfirmed"] = verification_status == "approved"
+    # No evidence-capture workflow is integrated yet. Treat any legacy
+    # "approved" row as unverified until identity evidence can actually be
+    # collected and reviewed; metadata-only requests cannot grant a badge.
+    if verification_status == "approved":
+        verification_status = "unverified"
+    details["verifyConfirmed"] = False
     details["verificationStatus"] = verification_status
     result = {
         "id": profile.user_id,
@@ -701,8 +705,19 @@ def email_verification_required():
     return bool(current_app.config.get("EMAIL_VERIFICATION_REQUIRED", True))
 
 
+def registration_pending_response():
+    return jsonify({
+        "verification_pending": True,
+        "message": (
+            "If this email can be registered, a verification link will be sent. "
+            "If you already have an account, sign in or reset your password."
+        ),
+    }), 202
+
+
 @api.post("/auth/register")
 @limiter.limit("8 per hour")
+@limiter.limit("5 per hour", key_func=__import__("app").get_email_rate_limit_key)
 def register():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email", "")).strip().lower()
@@ -711,8 +726,11 @@ def register():
         return jsonify({"error": "A valid email is required."}), 400
     if len(password) < 10 or len(password) > 256:
         return jsonify({"error": "Password must be 10–256 characters."}), 400
+    # Do not disclose whether an email is already registered. Dating-app
+    # membership is sensitive; the response is identical for new and existing
+    # addresses, and the client can always use sign-in or password reset.
     if User.query.filter_by(email=email).first():
-        return jsonify({"error": "An account with this email already exists."}), 409
+        return registration_pending_response()
 
     user = User(email=email)
     user.set_password(password)
@@ -725,21 +743,14 @@ def register():
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        return jsonify({"error": "An account with this email already exists."}), 409
+        return registration_pending_response()
 
     if email_verification_required():
         try:
             issue_email_action_token(user, "verify")
         except RuntimeError:
             current_app.logger.exception("Verification email could not be sent for user %s", user.id)
-            return jsonify({
-                "verification_pending": True,
-                "error": "Your account was created, but the verification email could not be sent. Use Resend verification email to try again.",
-            }), 503
-        return jsonify({
-            "verification_pending": True,
-            "message": "Account created. Check your email for a verification link.",
-        }), 201
+        return registration_pending_response()
 
     token = create_user_access_token(user)
     return jsonify({"access_token": token, "user_id": user.id}), 201
@@ -1513,30 +1524,14 @@ def create_report():
 
 @api.post("/verification/request")
 @jwt_required()
-@limiter.limit("3 per day")
-@limiter.limit("3 per day", key_func=__import__("app").get_authenticated_rate_limit_key)
 def request_verification():
-    user_id = int(get_jwt_identity())
-    # Serialize duplicate submissions for the same account.
-    db.session.execute(
-        select(User).where(User.id == user_id).with_for_update()
-    ).scalars().first()
-    data = request.get_json(silent=True) or {}
-    method = str(data.get("method", "")).strip()
-    allowed = {"Live Selfie Liveness Check", "Government ID / Passport Verification"}
-    if method not in allowed:
-        return jsonify({"error": "Choose a supported verification method."}), 400
-    current = VerificationRequest.query.filter_by(user_id=user_id).order_by(
-        VerificationRequest.submitted_at.desc()
-    ).first()
-    if current and current.status == "pending":
-        return jsonify({"status": "pending", "request_id": current.id})
-    if current and current.status == "approved":
-        return jsonify({"status": "approved", "request_id": current.id})
-    row = VerificationRequest(user_id=user_id, method=method)
-    db.session.add(row)
-    db.session.commit()
-    return jsonify({"status": "pending", "request_id": row.id}), 201
+    return jsonify({
+        "error": (
+            "Identity verification is not available yet. The app does not "
+            "collect identity documents or selfie evidence, so it cannot "
+            "issue a verified badge."
+        )
+    }), 503
 
 
 def require_admin():
@@ -1695,8 +1690,15 @@ def review_verification(request_id):
         return jsonify({"error": "Not found."}), 404
     data = request.get_json(silent=True) or {}
     status = data.get("status")
-    if status not in ("approved", "rejected"):
-        return jsonify({"error": "status must be approved or rejected."}), 400
+    if status == "approved":
+        return jsonify({
+            "error": (
+                "Identity verification cannot be approved until the app has "
+                "a secure evidence-collection and review workflow."
+            )
+        }), 409
+    if status != "rejected":
+        return jsonify({"error": "status must be rejected."}), 400
     # Account deletion locks User before deleting verification rows; use the
     # same order here to avoid a User <-> VerificationRequest deadlock.
     initial = db.session.get(VerificationRequest, request_id)
