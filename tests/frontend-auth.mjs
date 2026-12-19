@@ -251,6 +251,18 @@ try {
     "A successful retry must restore the saved session.");
   await offlinePage.close();
 
+  const expiredSessionPage = await browser.newPage();
+  await expiredSessionPage.addInitScript(() => localStorage.setItem("honesty_api_token_v1","expired-session-token"));
+  await expiredSessionPage.route("**/api/**", async route => {
+    await route.fulfill({status:401,contentType:"application/json",body:JSON.stringify({error:"Unauthorized"})});
+  });
+  await expiredSessionPage.goto(`http://127.0.0.1:${server.address().port}/`);
+  await expiredSessionPage.getByRole("button",{name:"Log in"}).waitFor();
+  assert.equal(await expiredSessionPage.evaluate(()=>localStorage.getItem("honesty_api_token_v1")),null,
+    "A rejected authentication token must be cleared rather than retried forever.");
+  assert.equal(await expiredSessionPage.getByRole("button",{name:"Retry connection"}).count(),0);
+  await expiredSessionPage.close();
+
   const welcomePage = await browser.newPage();
   await welcomePage.setViewportSize({width:360,height:800});
   await welcomePage.goto(`http://127.0.0.1:${server.address().port}/`);

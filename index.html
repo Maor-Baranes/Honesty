@@ -1942,7 +1942,8 @@
       apiError = '';
     } catch (err) {
       const message = String(err?.message || '');
-      const unauthorized = /\\b401\\b|unauthorized|token (?:has )?expired|invalid token/i.test(message);
+      const unauthorized = message.includes("401") || message.includes("403")
+        || /unauthorized|token.*(?:expired|invalid|revoked)|missing authorization/i.test(message);
       if (unauthorized) {
         localStorage.removeItem(API_TOKEN_KEY);
         apiToken = '';
