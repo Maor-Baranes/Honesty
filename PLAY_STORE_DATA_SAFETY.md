@@ -52,3 +52,11 @@
 5. Do not describe identity verification as completed or automated. The current form records the selected method and request status only; secure evidence collection and review are not integrated.
 6. Review the Google Fonts dependency or self-host the font files if you do not want font requests to disclose technical connection information to Google.
 7. Reconcile these notes with the exact answers selected in the Play Console Data Safety form before release.
+
+
+## External account deletion URL
+
+- Google Play account deletion request URL: https://maor-baranes.github.io/Honesty/delete-account.html
+- Users can request deletion without signing in. The server sends a one-time confirmation link to the account email; the hashed token expires after 24 hours and can be used once.
+- Confirmation removes the account and associated profile, photos, messages, matches, likes, blocks and verification requests. Safety reports remain in anonymized form as described above.
+- The in-app password-confirmed deletion flow remains available.
