@@ -8,6 +8,7 @@ on:
       - 'Honesty.html'
       - 'privacy.html'
       - 'terms.html'
+      - 'moderation.html'
       - 'PLAY_STORE_DATA_SAFETY.md'
       - 'manifest.webmanifest'
       - 'sw.js'

@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 const html = await readFile(new URL("../Honesty.html", import.meta.url), "utf8");
 const privacyHtml = await readFile(new URL("../privacy.html", import.meta.url), "utf8");
 const termsHtml = await readFile(new URL("../terms.html", import.meta.url), "utf8");
+const moderationHtml = await readFile(new URL("../moderation.html", import.meta.url), "utf8");
 
 function relativeLuminance(hex) {
   const values = hex.replace("#", "").match(/.{2}/g).map(value => parseInt(value, 16) / 255);
@@ -50,6 +51,7 @@ const server = http.createServer((request, response) => {
   const pathname = new URL(request.url, "http://localhost").pathname;
   const page = pathname === "/privacy.html" ? privacyHtml
     : pathname === "/terms.html" ? termsHtml
+    : pathname === "/moderation.html" ? moderationHtml
     : pathname === "/" || pathname === "/index.html" ? html : null;
   if (page) {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -244,6 +246,64 @@ try {
   assert.ok((await privacyPage.locator("body").innerText()).includes("at least 18"));
   await privacyPage.close();
 
+  // Exercise the private moderation console with untrusted report text.
+  const moderationPage = await browser.newPage();
+  let reportReviewPayload;
+  let verificationReviewPayload;
+  let moderationTokenHeader;
+  let reportReviewed = false;
+  let verificationReviewed = false;
+  await moderationPage.route("**/api/admin/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace(/^\/api/, "");
+    moderationTokenHeader = request.headers()["x-admin-token"];
+    if (path === "/admin/reports" && request.method() === "GET") {
+      const reports = reportReviewed ? [] : [{
+        id:1,reporter_id:2,reporter_name:"Reporter",reported_user_id:3,
+        reported_name:"Target",match_id:77,reason:"Harassment",
+        description:'<img src=x onerror="window.__xss=1">',
+        created_at:"2026-12-18T12:00:00Z"
+      }];
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({reports,has_more:false,next_cursor:null})});
+    } else if (path === "/admin/verifications" && request.method() === "GET") {
+      const requests = verificationReviewed ? [] : [{
+        id:5,user_id:3,email:"member@example.com",profile_name:"Member",
+        method:"Live Selfie Liveness Check",submitted_at:"2026-12-18T12:00:00Z"
+      }];
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({requests,has_more:false,next_cursor:null})});
+    } else if (path === "/admin/reports/1" && request.method() === "POST") {
+      reportReviewPayload=request.postDataJSON();reportReviewed=true;
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({status:"reviewed"})});
+    } else if (path === "/admin/verifications/5" && request.method() === "POST") {
+      verificationReviewPayload=request.postDataJSON();verificationReviewed=true;
+      await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({status:"approved"})});
+    } else {
+      await route.fulfill({status:404,contentType:"application/json",body:JSON.stringify({error:"Unexpected moderation request: "+request.method()+" "+path})});
+    }
+  });
+  await moderationPage.goto(`http://127.0.0.1:${server.address().port}/moderation.html`);
+  await moderationPage.locator("#adminToken").fill("moderation-test-secret");
+  await moderationPage.getByRole("button",{name:"Connect"}).click();
+  await moderationPage.getByRole("heading",{name:"Report #1 · Harassment"}).waitFor();
+  await moderationPage.getByRole("heading",{name:"Verification #5"}).waitFor();
+  assert.ok((await moderationPage.locator("#reportQueue").innerText()).includes('<img src=x onerror="window.__xss=1">'));
+  assert.equal(await moderationPage.locator("#reportQueue img").count(),0,
+    "Report descriptions must be rendered as text, not HTML.");
+  assert.equal(await moderationPage.evaluate(() => window.__xss),undefined);
+  await moderationPage.getByRole("button",{name:"Mark reviewed"}).click();
+  await moderationPage.waitForFunction(() => document.querySelector("#reportQueue").innerText().includes("No open reports."));
+  assert.deepEqual(reportReviewPayload,{status:"reviewed"});
+  assert.equal(moderationTokenHeader,"moderation-test-secret");
+  await moderationPage.locator("#verification-note-5").fill("Reviewed manually.");
+  await moderationPage.getByRole("button",{name:"Approve"}).click();
+  await moderationPage.waitForFunction(() => document.querySelector("#verificationQueue").innerText().includes("No open verifications."));
+  assert.deepEqual(verificationReviewPayload,{status:"approved",note:"Reviewed manually."});
+  assert.equal(await moderationPage.evaluate(() => sessionStorage.getItem("honesty_admin_token_session")),"moderation-test-secret");
+  await moderationPage.getByRole("button",{name:"Clear token"}).click();
+  assert.equal(await moderationPage.evaluate(() => sessionStorage.getItem("honesty_admin_token_session")),null);
+  await moderationPage.close();
+
   // Exercise the real-account chat UI's bounded history loading and incremental send flow.
   const chatPage = await browser.newPage();
   const messageReads = [];
@@ -363,7 +423,7 @@ try {
   assert.equal(await chatPage.locator("#chatInput").getAttribute("aria-label"), "Message");
   assert.equal(await chatPage.locator('[data-a="send_msg"]').getAttribute("aria-label"), "Send message");
 
-  console.log("Frontend auth, password rotation, account deletion, and chat pagination browser tests passed.");
+  console.log("Frontend auth, password rotation, account deletion, moderation, XSS safety, and chat pagination browser tests passed.");
 } finally {
   if (browser) await browser.close();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

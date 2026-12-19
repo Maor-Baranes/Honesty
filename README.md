@@ -49,3 +49,12 @@ Production startup fails closed on Render if either signing secret is missing or
 - Public policy drafts: [Privacy Policy](https://maor-baranes.github.io/Honesty/privacy.html) and [Terms of Service](https://maor-baranes.github.io/Honesty/terms.html).
 - Internal Play Console data-handling checklist: [PLAY_STORE_DATA_SAFETY.md](./PLAY_STORE_DATA_SAFETY.md).
 - The public legal pages are drafts until the operator identity and support/privacy email are filled in. The verification form currently records a selected method and request status only; it does not collect identity-document or selfie evidence.
+
+
+## Safety moderation console
+
+- Private reviewer console: [moderation.html](https://maor-baranes.github.io/Honesty/moderation.html).
+- It reviews safety reports and verification-request metadata through protected backend admin endpoints. Report decisions can mark a report reviewed, dismiss it, or suspend the reported account; verification approvals require a reviewer note.
+- Before using it, configure a strong `ADMIN_REVIEW_TOKEN` secret in the Render service environment. The console does not contain that secret; it stores a reviewer-entered token only in the current browser tab's session storage and provides a clear-token action.
+- The queue APIs are cursor-paginated and return at most 100 records per request. The console loads 50 at a time.
+- Verification requests currently contain method/status metadata only. The console cannot inspect identity documents or selfie evidence because the app does not collect them.

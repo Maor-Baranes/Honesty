@@ -1510,18 +1510,56 @@ def require_admin():
     return bool(expected) and hmac.compare_digest(expected, supplied)
 
 
+def admin_queue_page():
+    try:
+        limit = int(request.args.get("limit", 50))
+        after_id = int(request.args.get("after_id", 0))
+    except (TypeError, ValueError):
+        return None
+    if not 1 <= limit <= 100 or after_id < 0:
+        return None
+    return limit, after_id
+
+
 @api.get("/admin/reports")
 @limiter.limit("10 per minute")
 def admin_reports():
     if not require_admin():
         return jsonify({"error": "Not found."}), 404
-    rows = Report.query.filter_by(status="open").order_by(Report.created_at.asc()).all()
-    return jsonify({"reports": [{
-        "id": row.id, "reporter_id": row.reporter_id,
-        "reported_user_id": row.reported_user_id, "match_id": row.match_id,
-        "reason": row.reason, "description": row.description,
-        "created_at": as_utc(row.created_at).isoformat(),
-    } for row in rows]})
+    page = admin_queue_page()
+    if page is None:
+        return jsonify({"error": "Use a limit from 1 to 100 and a non-negative after_id."}), 400
+    limit, after_id = page
+    query = Report.query.filter_by(status="open")
+    if after_id:
+        query = query.filter(Report.id > after_id)
+    rows = query.order_by(Report.id.asc()).limit(limit + 1).all()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    profile_ids = {
+        user_id for row in rows
+        for user_id in (row.reporter_id, row.reported_user_id)
+        if user_id is not None
+    }
+    profiles = {
+        profile.user_id: profile
+        for profile in Profile.query.filter(Profile.user_id.in_(profile_ids)).all()
+    } if profile_ids else {}
+    return jsonify({
+        "reports": [{
+            "id": row.id,
+            "reporter_id": row.reporter_id,
+            "reporter_name": profiles[row.reporter_id].name if row.reporter_id in profiles else None,
+            "reported_user_id": row.reported_user_id,
+            "reported_name": profiles[row.reported_user_id].name if row.reported_user_id in profiles else None,
+            "match_id": row.match_id,
+            "reason": row.reason,
+            "description": row.description,
+            "created_at": as_utc(row.created_at).isoformat(),
+        } for row in rows],
+        "has_more": has_more,
+        "next_cursor": rows[-1].id if has_more and rows else None,
+    })
 
 
 @api.post("/admin/reports/<int:report_id>")
@@ -1583,15 +1621,36 @@ def review_report(report_id):
 def admin_verifications():
     if not require_admin():
         return jsonify({"error": "Not found."}), 404
-    rows = VerificationRequest.query.filter_by(status="pending").order_by(
-        VerificationRequest.submitted_at.asc()
-    ).all()
-    return jsonify({"requests": [{
-        "id": row.id, "user_id": row.user_id, "method": row.method,
-        "email": (db.session.get(User, row.user_id).email if db.session.get(User, row.user_id) else None),
-        "profile_name": (db.session.get(Profile, row.user_id).name if db.session.get(Profile, row.user_id) else None),
-        "submitted_at": as_utc(row.submitted_at).isoformat(),
-    } for row in rows]})
+    page = admin_queue_page()
+    if page is None:
+        return jsonify({"error": "Use a limit from 1 to 100 and a non-negative after_id."}), 400
+    limit, after_id = page
+    query = VerificationRequest.query.filter_by(status="pending")
+    if after_id:
+        query = query.filter(VerificationRequest.id > after_id)
+    rows = query.order_by(VerificationRequest.id.asc()).limit(limit + 1).all()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    user_ids = {row.user_id for row in rows}
+    users = {
+        user.id: user for user in User.query.filter(User.id.in_(user_ids)).all()
+    } if user_ids else {}
+    profiles = {
+        profile.user_id: profile
+        for profile in Profile.query.filter(Profile.user_id.in_(user_ids)).all()
+    } if user_ids else {}
+    return jsonify({
+        "requests": [{
+            "id": row.id,
+            "user_id": row.user_id,
+            "method": row.method,
+            "email": users[row.user_id].email if row.user_id in users else None,
+            "profile_name": profiles[row.user_id].name if row.user_id in profiles else None,
+            "submitted_at": as_utc(row.submitted_at).isoformat(),
+        } for row in rows],
+        "has_more": has_more,
+        "next_cursor": rows[-1].id if has_more and rows else None,
+    })
 
 
 @api.post("/admin/verifications/<int:request_id>")

@@ -1010,6 +1010,59 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
     assert suspended_login.status_code == 403
 
 
+def test_admin_queues_are_bounded_and_cursor_paginated(client, monkeypatch):
+    reporter_id, reporter = create_user(client, "admin-page-reporter@example.com")
+    target_id, _ = create_user(client, "admin-page-target@example.com")
+    set_profile(client, reporter, "m")
+    with client.application.app_context():
+        db.session.add_all([
+            Report(
+                reporter_id=reporter_id,
+                reported_user_id=target_id,
+                reason="Safety concern",
+                description=f"Report {index}",
+            )
+            for index in range(3)
+        ])
+        db.session.add_all([
+            VerificationRequest(
+                user_id=reporter_id,
+                method="Live Selfie Liveness Check",
+            )
+            for _ in range(3)
+        ])
+        db.session.commit()
+    monkeypatch.setenv("ADMIN_REVIEW_TOKEN", "test-admin-token")
+    headers = {"X-Admin-Token": "test-admin-token"}
+
+    reports = client.get("/api/admin/reports?limit=2", headers=headers)
+    assert reports.status_code == 200
+    report_data = reports.get_json()
+    assert len(report_data["reports"]) == 2
+    assert report_data["has_more"] is True
+    report_next = client.get(
+        f"/api/admin/reports?limit=2&after_id={report_data['next_cursor']}",
+        headers=headers,
+    )
+    assert len(report_next.get_json()["reports"]) == 1
+    assert report_next.get_json()["has_more"] is False
+
+    verifications = client.get("/api/admin/verifications?limit=2", headers=headers)
+    assert verifications.status_code == 200
+    verification_data = verifications.get_json()
+    assert len(verification_data["requests"]) == 2
+    assert verification_data["has_more"] is True
+    verification_next = client.get(
+        f"/api/admin/verifications?limit=2&after_id={verification_data['next_cursor']}",
+        headers=headers,
+    )
+    assert len(verification_next.get_json()["requests"]) == 1
+    assert verification_next.get_json()["has_more"] is False
+
+    invalid = client.get("/api/admin/reports?limit=101", headers=headers)
+    assert invalid.status_code == 400
+
+
 def test_verification_cannot_be_self_granted_and_requires_admin_review(client, monkeypatch):
     user_id, headers = create_user(client, "verify@example.com")
     set_profile(client, headers, "m", verify=True)

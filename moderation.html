@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="description" content="Private Honesty safety and verification review console.">
+<title>Honesty — Moderation</title>
+<style>
+:root{color-scheme:light;--bg:#f7f3ed;--ink:#2f281f;--muted:#6d6257;--card:#fff;--line:#d9cec1;--accent:#87400e;--danger:#a52c24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 18px 64px}h1{font-size:32px;margin:0 0 4px}h2{font-size:22px;margin:28px 0 10px}
+a{color:var(--accent)}button,input,textarea{font:inherit}button{border:0;border-radius:8px;padding:9px 13px;background:var(--accent);color:#fff;cursor:pointer;font-weight:650}
+button.secondary{background:#e8dfd5;color:var(--ink)}button.danger{background:var(--danger)}button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #1b5c9b;outline-offset:3px}
+input,textarea{width:100%;border:1px solid #8e8173;border-radius:8px;padding:10px;background:#fff;color:var(--ink)}
+label{display:block;font-weight:650;margin-bottom:6px}.muted{color:var(--muted)}.panel,.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.connect{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:end}.connect label{grid-column:1/-1}
+.queue{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}
+.item h3{margin:0 0 8px;font-size:17px}.item p{margin:6px 0;overflow-wrap:anywhere}.item .description{white-space:pre-wrap;background:#f8f5f0;padding:10px;border-radius:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions textarea{flex-basis:100%;min-height:72px}
+.status{min-height:24px;margin:10px 0;color:var(--muted)}.status.error{color:var(--danger)}.empty{padding:16px;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:10px}
+header{margin-bottom:18px}footer{border-top:1px solid var(--line);margin-top:36px;padding-top:16px;color:var(--muted);font-size:13px}
+@media(max-width:560px){main{padding:18px 12px 48px}.connect{grid-template-columns:1fr 1fr}.connect label{grid-column:1/-1}.connect input{grid-column:1/-1}}
+</style></head>
+<body><main>
+<header><h1>Honesty moderation</h1>
+<p class="muted">Private safety reports and verification requests. This console requires the server's administrator review token.</p>
+<nav><a href="./">Back to Honesty</a></nav></header>
+<section class="panel" aria-labelledby="access-title">
+<h2 id="access-title">Administrator access</h2>
+<div class="connect"><label for="adminToken">Admin review token</label>
+<input id="adminToken" type="password" autocomplete="off" spellcheck="false" placeholder="Enter the ADMIN_REVIEW_TOKEN configured on the server">
+<button id="connect" type="button">Connect</button><button id="clearToken" class="secondary" type="button">Clear token</button></div>
+<p id="status" class="status" role="status" aria-live="polite">The token is kept only in this browser tab's session storage.</p>
+</section>
+<section aria-labelledby="reports-title"><h2 id="reports-title">Safety reports</h2>
+<div id="reportQueue" class="queue"><div class="empty">Connect to load reports.</div></div>
+<button id="moreReports" class="secondary" type="button" hidden>Load more reports</button></section>
+<section aria-labelledby="verification-title"><h2 id="verification-title">Verification requests</h2>
+<p class="muted">The current app collects a selected method and request metadata only. It does not upload identity documents or selfie evidence.</p>
+<div id="verificationQueue" class="queue"><div class="empty">Connect to load requests.</div></div>
+<button id="moreVerifications" class="secondary" type="button" hidden>Load more requests</button></section>
+<footer>Honesty moderation console. Do not share the admin token. Clear the token before leaving a shared device.</footer>
+</main>
+<script>
+(() => {
+  "use strict";
+  const API = "https://honesty-v6fj.onrender.com/api";
+  const TOKEN_KEY = "honesty_admin_token_session";
+  const $ = selector => document.querySelector(selector);
+  let token = sessionStorage.getItem(TOKEN_KEY) || "";
+  const state = {reports:{cursor:null,more:false,busy:false},verifications:{cursor:null,more:false,busy:false}};
+  $("#adminToken").value = token;
+  function status(message,error=false) {
+    const node=$("#status"); node.textContent=message; node.classList.toggle("error",error);
+  }
+  function el(tag,className,text) {
+    const node=document.createElement(tag);
+    if(className)node.className=className;
+    if(text!==undefined&&text!==null)node.textContent=String(text);
+    return node;
+  }
+  async function api(path,method="GET",body=null) {
+    const headers={"X-Admin-Token":token};
+    if(body!==null)headers["Content-Type"]="application/json";
+    const response=await fetch(API+path,{method,headers,body:body===null?undefined:JSON.stringify(body),
+      cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||"Request failed ("+response.status+").");
+    return data;
+  }
+  function field(card,label,value) {
+    const line=el("p"); line.append(el("strong","",label+": "),
+      document.createTextNode(value===null||value===undefined||value===""?"—":String(value)));
+    card.append(line);
+  }
+  function reportCard(report) {
+    const card=el("article","item");
+    card.append(el("h3","","Report #"+report.id+" · "+report.reason));
+    field(card,"Reporter",(report.reporter_name||"Deleted account")+" · ID "+(report.reporter_id??"—"));
+    field(card,"Reported person",(report.reported_name||"Deleted account")+" · ID "+(report.reported_user_id??"—"));
+    field(card,"Conversation",report.match_id);
+    field(card,"Submitted",report.created_at?new Date(report.created_at).toLocaleString():"—");
+    const description=el("p","description",report.description||"No additional description.");
+    description.setAttribute("aria-label","Report description"); card.append(description);
+    const actions=el("div","actions");
+    for(const [value,label,cls] of [["reviewed","Mark reviewed","secondary"],["dismissed","Dismiss","secondary"],["actioned","Suspend account","danger"]]) {
+      const button=el("button",cls,label); button.type="button";
+      button.disabled=value==="actioned"&&!report.reported_user_id;
+      button.addEventListener("click",()=>reviewReport(report.id,value)); actions.append(button);
+    }
+    card.append(actions); return card;
+  }
+  function verificationCard(item) {
+    const card=el("article","item"); card.append(el("h3","","Verification #"+item.id));
+    field(card,"Member",item.profile_name||"Unnamed profile"); field(card,"Account email",item.email);
+    field(card,"Method requested",item.method);
+    field(card,"Submitted",item.submitted_at?new Date(item.submitted_at).toLocaleString():"—");
+    const note=el("textarea"); note.id="verification-note-"+item.id;
+    note.setAttribute("aria-label","Reviewer note for verification "+item.id);
+    note.placeholder="Required when approving; optional when rejecting.";
+    const actions=el("div","actions"); actions.append(note);
+    for(const [value,label,cls] of [["approved","Approve",""],["rejected","Reject","danger"]]) {
+      const button=el("button",cls,label); button.type="button";
+      button.addEventListener("click",()=>reviewVerification(item.id,value)); actions.append(button);
+    }
+    card.append(actions); return card;
+  }
+  async function loadQueue(kind,append=false) {
+    const key=kind==="reports"?"reports":"verifications";
+    const list=key==="reports"?$("#reportQueue"):$("#verificationQueue");
+    const more=key==="reports"?$("#moreReports"):$("#moreVerifications");
+    const current=state[key]; if(current.busy)return; current.busy=true;
+    if(!append){current.cursor=null;current.more=false;list.replaceChildren();}
+    const params=new URLSearchParams({limit:"50"});
+    if(append&&current.cursor)params.set("after_id",String(current.cursor));
+    try {
+      const data=await api("/admin/"+key+"?"+params.toString());
+      const rows=key==="reports"?(data.reports||[]):(data.requests||[]);
+      if(!append)list.replaceChildren();
+      for(const row of rows)list.append(key==="reports"?reportCard(row):verificationCard(row));
+      if(!rows.length&&!append)list.append(el("div","empty","No open "+key+"."));
+      current.more=Boolean(data.has_more); current.cursor=data.next_cursor??current.cursor;
+      more.hidden=!current.more; status("Loaded "+key+".");
+    } catch(error) {
+      if(!append)list.replaceChildren(el("div","empty","Could not load "+key+"."));
+      more.hidden=true; status(error.message,true);
+    } finally {current.busy=false;}
+  }
+  async function reviewReport(id,decision) {
+    try {await api("/admin/reports/"+id,"POST",{status:decision});status("Report #"+id+" marked "+decision+".");await loadQueue("reports");}
+    catch(error){status(error.message,true);}
+  }
+  async function reviewVerification(id,decision) {
+    const note=$("#verification-note-"+id)?.value.trim()||"";
+    if(decision==="approved"&&!note){status("A reviewer note is required before approving verification.",true);return;}
+    try {await api("/admin/verifications/"+id,"POST",{status:decision,note});status("Verification #"+id+" "+decision+".");await loadQueue("verifications");}
+    catch(error){status(error.message,true);}
+  }
+  $("#connect").addEventListener("click",async()=>{
+    token=$("#adminToken").value.trim();
+    if(!token){status("Enter the admin review token.",true);return;}
+    sessionStorage.setItem(TOKEN_KEY,token);
+    await Promise.all([loadQueue("reports"),loadQueue("verifications")]);
+  });
+  $("#clearToken").addEventListener("click",()=>{
+    token="";sessionStorage.removeItem(TOKEN_KEY);$("#adminToken").value="";
+    $("#reportQueue").replaceChildren(el("div","empty","Connect to load reports."));
+    $("#verificationQueue").replaceChildren(el("div","empty","Connect to load requests."));
+    $("#moreReports").hidden=true;$("#moreVerifications").hidden=true;status("Admin token cleared.");
+  });
+  $("#moreReports").addEventListener("click",()=>loadQueue("reports",true));
+  $("#moreVerifications").addEventListener("click",()=>loadQueue("verifications",true));
+})();
+</script></body></html>
