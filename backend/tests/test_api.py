@@ -1715,6 +1715,43 @@ def test_required_email_verification_fails_closed_for_missing_or_unverified_stat
         assert EmailActionToken.query.filter_by(user_id=user_id, purpose="reset").count() == 0
 
 
+def test_legacy_account_without_verification_row_can_resend_and_verify_email(client, monkeypatch):
+    sent = []
+
+    def fake_send(recipient, subject, html_content, text_content):
+        sent.append((recipient, subject, html_content, text_content))
+
+    from app import routes
+    monkeypatch.setattr(routes, "send_transactional_email", fake_send)
+    client.application.config["EMAIL_VERIFICATION_REQUIRED"] = True
+    user_id, _ = create_user(client, "legacy-resend@example.com")
+
+    with client.application.app_context():
+        assert db.session.get(EmailVerification, user_id) is None
+
+    blocked = client.post("/api/auth/login", json={
+        "email": "legacy-resend@example.com",
+        "password": "correct-horse-battery",
+    })
+    assert blocked.status_code == 403
+
+    resent = client.post("/api/auth/email/resend", json={
+        "email": "legacy-resend@example.com",
+    })
+    assert resent.status_code == 200
+    assert len(sent) == 1
+    assert sent[0][0] == "legacy-resend@example.com"
+    verify_token = sent[0][3].split("verify_email=", 1)[1].split()[0]
+
+    verified = client.post("/api/auth/email/verify", json={"token": verify_token})
+    assert verified.status_code == 200
+    assert verified.get_json()["status"] == "email_verified"
+    assert client.post("/api/auth/login", json={
+        "email": "legacy-resend@example.com",
+        "password": "correct-horse-battery",
+    }).status_code == 200
+
+
 def test_brevo_email_verification_and_password_reset(client, monkeypatch):
     sent = []
 
