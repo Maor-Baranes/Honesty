@@ -1835,57 +1835,35 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
         db.create_all()
     client = app.test_client()
     reporter_id, reporter = create_user(client, "report-limit@example.com")
+    target_id, target = create_user(client, "report-target@example.com")
     set_profile(client, reporter, "m")
-
-    def create_cohort_user(email, ip_index):
-        response = client.post("/api/auth/register", json={
-            "email": email, "password": "correct-horse-battery",
-            "name": email.split("@")[0],
-        }, environ_base={"REMOTE_ADDR": f"203.0.113.{ip_index}"})
-        assert response.status_code == 201, response.get_json()
-        data = response.get_json()
-        return data["user_id"], {"Authorization": f"Bearer {data['access_token']}"}
-
-    # Keep the discovery cohort balanced so all six target profiles are eligible.
-    for index in range(5):
-        _, extra_male = create_cohort_user(
-            f"report-cohort-male-{index}@example.com", index + 1
-        )
-        set_profile(client, extra_male, "m")
-    targets = []
-    for index in range(6):
-        target_id, target = create_cohort_user(
-            f"report-target-{index}@example.com", index + 6
-        )
-        set_profile(client, target, "f")
-        targets.append((target_id, target))
-
-    for index, (target_id, target) in enumerate(targets[:5]):
-        client.post("/api/interactions", headers=reporter,
-                    json={"target_id": target_id, "action": "like"})
-        mutual = client.post("/api/interactions", headers=target,
-                             json={"target_id": reporter_id, "action": "like"})
-        assert mutual.status_code == 201
-        response = client.post(
-            "/api/reports",
-            headers=reporter,
-            json={"reported_user_id": target_id, "match_id": mutual.get_json()["match"]["id"],
-                  "reason": "Harassment", "description": "Test report."},
-            environ_base={"REMOTE_ADDR": f"192.0.2.{index + 1}"},
-        )
-        assert response.status_code == 201
-        with app.app_context():
-            match_row = db.session.get(Match, mutual.get_json()["match"]["id"])
-            match_row.ended_at = utcnow()
-            match_row.ended_reason = "reported"
-            db.session.commit()
-
-    target_id, target = targets[5]
+    set_profile(client, target, "f")
+    client.post("/api/interactions", headers=reporter,
+                json={"target_id": target_id, "action": "like"})
+    mutual = client.post("/api/interactions", headers=target,
+                         json={"target_id": reporter_id, "action": "like"})
     assert mutual.status_code == 201
+    match_id = mutual.get_json()["match"]["id"]
+
+    # Seed the account's existing daily report usage directly. This isolates
+    # the limiter test from discovery/match cohort caps and exercises IP rotation.
+    with app.app_context():
+        db.session.add_all([
+            Report(
+                reporter_id=reporter_id,
+                reported_user_id=target_id,
+                match_id=match_id,
+                reason="Harassment",
+                description=f"Existing report {index}.",
+            )
+            for index in range(5)
+        ])
+        db.session.commit()
+
     blocked = client.post(
         "/api/reports",
         headers=reporter,
-        json={"reported_user_id": target_id, "match_id": mutual.get_json()["match"]["id"],
+        json={"reported_user_id": target_id, "match_id": match_id,
               "reason": "Harassment", "description": "Sixth report."},
         environ_base={"REMOTE_ADDR": "198.51.100.99"},
     )
@@ -1893,7 +1871,6 @@ def test_report_rate_limit_is_per_account_across_rotating_ips():
     with app.app_context():
         db.session.remove()
         db.drop_all()
-
 
 def test_verification_request_rate_limit_is_per_account_across_rotating_ips():
     app = create_app({
