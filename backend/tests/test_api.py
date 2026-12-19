@@ -1021,6 +1021,27 @@ def test_report_is_stored_and_admin_can_review(client, monkeypatch):
     assert suspended_login.status_code == 403
 
 
+def test_verification_request_rate_limit_is_per_account_across_ips(client):
+    _, headers = create_user(client, "verification-rate-limit@example.com")
+    payload = {"method": "Live Selfie Liveness Check"}
+    for index in range(3):
+        response = client.post(
+            "/api/verification/request",
+            headers=headers,
+            json=payload,
+            environ_base={"REMOTE_ADDR": f"198.51.100.{index + 10}"},
+        )
+        assert response.status_code in (200, 201)
+
+    blocked = client.post(
+        "/api/verification/request",
+        headers=headers,
+        json=payload,
+        environ_base={"REMOTE_ADDR": "203.0.113.250"},
+    )
+    assert blocked.status_code == 429
+
+
 def test_admin_queues_are_bounded_and_cursor_paginated(client, monkeypatch):
     reporter_id, reporter = create_user(client, "admin-page-reporter@example.com")
     target_id, _ = create_user(client, "admin-page-target@example.com")
