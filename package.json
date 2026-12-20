@@ -16,7 +16,7 @@
     "audit:dependencies": "npm audit --audit-level=high && npm ls tar"
   },
   "dependencies": {
-    "@capacitor/core": "7.6.11"
+    "@capacitor/core": "9.2.0"
   },
   "devDependencies": {
     "@capacitor/android": "7.6.11",
