@@ -154,7 +154,7 @@ jobs:
           path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 90
       - name: Publish APK download
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: tester-build
           name: Honesty — latest tester APK
